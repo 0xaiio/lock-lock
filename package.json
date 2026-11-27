@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
-    "verify:ui": "node scripts/verify-ui.mjs"
+    "verify:ui": "node scripts/verify-ui.mjs",
+    "verify:remote": "node scripts/verify-remote.mjs"
   },
   "type": "module",
   "private": true,
