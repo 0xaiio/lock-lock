@@ -1308,11 +1308,77 @@ button {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 6px 14px;
   margin-bottom: 2px;
 }
 
+.demo__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.demo__switch-label {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.demo__switch-state {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
+}
+
+.demo__switch-state.is-on {
+  color: var(--accent-deep);
+}
+
+/* 总开关：一枚小小的硬件拨钮，开时压到左边并转成石墨底。 */
+.switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    transform 0.16s ease,
+    background 0.16s ease;
+}
+
+.switch.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.switch.is-on .switch__knob {
+  transform: translateX(16px);
+  background: var(--paper);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .demo__mode-hint {
+  flex: 1 1 260px;
   margin: 0;
   font-size: 12px;
   color: var(--ink-3);
@@ -1696,7 +1762,7 @@ button {
   }
 
   .demo__count {
-    margin-left: 0;
+    display: none;
   }
 }
 

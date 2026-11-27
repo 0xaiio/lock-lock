@@ -66,7 +66,7 @@ for (let i = 0; i < 2; i += 1) {
 }
 const afterUndo = await digits();
 
-// 4) 手动单步：切到手动模式，下一步 / 上一步各点一次
+// 4) 单步：切到单步模式，先确认轨道在位，再下一步 / 上一步各点一次
 async function clickText(selector, text) {
   const handles = await page.$$(selector);
   for (const handle of handles) {
@@ -81,8 +81,13 @@ async function clickText(selector, text) {
   throw new Error(`找不到按钮：${text}`);
 }
 
-await clickText('.seg__btn', '手动单步');
+await clickText('.seg__btn', '单步');
 await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+const ringBefore = await page.$eval('.demo__orbit .ring', (el) => ({
+  size: el.getAttribute('data-orbit-size'),
+  source: el.querySelector('.ring__node.is-source')?.textContent ?? null,
+  target: el.querySelector('.ring__node.is-target')?.textContent ?? null,
+}));
 await clickText('button', '下一步 →');
 await new Promise((resolveWait) => setTimeout(resolveWait, 220));
 const afterStep = await digits();
@@ -106,7 +111,7 @@ await clickText('button', '退出演示');
 await new Promise((resolveWait) => setTimeout(resolveWait, 120));
 
 // 5) 自动演示：切回自动模式，把每步间隔改成 0.4 秒，中途和结束各截一张
-await clickText('.seg__btn', '自动演示');
+await clickText('.seg__btn', '自动');
 const rateInput = await page.$('input[aria-label="每步间隔（秒）"]');
 await rateInput.click({ clickCount: 3 });
 await page.keyboard.down('Control');
@@ -155,6 +160,7 @@ console.log(
       midDemo,
       afterStep,
       orbitText,
+      ringBefore,
       ringInfo,
       rateValue,
       afterStepBack,

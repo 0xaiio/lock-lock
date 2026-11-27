@@ -57,6 +57,7 @@ export default function App() {
   );
   const [pairedIndex, setPairedIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [demoOn, setDemoOn] = useState(true);
   const [demoMode, setDemoMode] = useState<DemoMode>('auto');
 
   const analysis = useMemo(
@@ -65,6 +66,15 @@ export default function App() {
   );
   const demo = useDemo({ n: config.n, d: config.d, dispatch });
   const stopDemo = demo.stop;
+
+  // 关掉演示模式就把脚本丢掉：锁回到用户手里，轨道与进度一起收起。
+  const toggleDemo = useCallback(
+    (next: boolean) => {
+      setDemoOn(next);
+      if (!next) stopDemo();
+    },
+    [stopDemo],
+  );
 
   // 事件回调里要读最近一次的状态，但不希望回调本身随状态重建：
   // 把最新值写进 ref（只在 effect 里写），回调通过 ref 取。
@@ -87,7 +97,14 @@ export default function App() {
   const activePair = analysis.pairs[pairedIndex] ?? analysis.pairs[0] ?? null;
   // 演示中锁面的高亮与自动横向滚动要跟着正在拨的那一对走，而不是跟着表格里的选中项。
   const demoPair = demo.currentPair === null ? null : (analysis.pairs[demo.currentPair] ?? null);
-  const lockPair = demo.active && demoPair !== null ? demoPair : activePair;
+  // 演示模式一开就要有轨道可看：还没开播时先聚焦第一个没对齐的对（用户点过的对优先）。
+  const previewPair = useMemo(() => {
+    const picked = analysis.pairs[pairedIndex] ?? null;
+    if (picked !== null && picked.cost > 0) return picked;
+    return analysis.pairs.find((pair) => pair.cost > 0) ?? picked;
+  }, [analysis.pairs, pairedIndex]);
+  const demoFocusPair = demoPair ?? previewPair;
+  const lockPair = demoOn && demoFocusPair !== null ? demoFocusPair : activePair;
   const aligned = analysis.pairs.filter((pair) => pair.cost === 0).length;
 
   const applyConfig = useCallback(
@@ -274,8 +291,11 @@ export default function App() {
             demo={demo}
             analysis={analysis}
             digits={lock.digits}
+            on={demoOn}
+            onToggle={toggleDemo}
             mode={demoMode}
             onModeChange={setDemoMode}
+            pair={demoFocusPair}
             onStart={startDemo}
             onNext={nextDemoStep}
           />

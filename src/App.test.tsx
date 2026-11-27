@@ -217,7 +217,7 @@ describe('演示节奏与模式', () => {
     const snapshot = drumValues(container);
     expect(snapshot[0]).toBe('4');
 
-    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
     expect(screen.getByRole('button', { name: '下一步 →' })).toBeTruthy();
     await advance(20);
     expect(drumValues(container)).toEqual(snapshot);
@@ -225,23 +225,69 @@ describe('演示节奏与模式', () => {
 
   it('手动模式回到自动模式会从当前进度继续', async () => {
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
     fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
-    fireEvent.click(screen.getByRole('button', { name: '自动演示' }));
+    fireEvent.click(screen.getByRole('button', { name: '自动' }));
     expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
     expect(drumValues(container)[0]).toBe('4');
   });
 });
 
-describe('手动单步', () => {
-  it('切到手动单步后不自动推进，下一步只拨一次', async () => {
+describe('演示模式总开关', () => {
+  it('一打开就给出轨道，起点与终点常亮、游标停在起点', () => {
+    const { container } = render(<App />);
+    const sw = screen.getByRole('switch', { name: '演示模式' });
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    const orbit = container.querySelector('.demo__orbit');
+    expect(orbit).not.toBeNull();
+    // 样例一的第 1 对是 1 ↔ 4
+    expect(orbit?.querySelector('.ring__node.is-source')?.textContent).toBe('1');
+    expect(orbit?.querySelector('.ring__node.is-target')?.textContent).toBe('4');
+    expect(orbit?.querySelector('.ring__path')).not.toBeNull();
+    // 还没点下一步：游标就在起点，没有多余的动画元素挡着
+    expect(orbit?.querySelector('.ring__traveller')).toBeNull();
+  });
+
+  it('关掉之后收起轨道，锁交回用户自己拨', () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('switch', { name: '演示模式' }));
+    expect(screen.getByRole('switch', { name: '演示模式' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    expect(container.querySelector('.demo__orbit')).toBeNull();
+    expect(container.querySelector('.demo-meter')).toBeNull();
+    expect(screen.getByText(/自主拨动/)).toBeTruthy();
+    // 关掉后方向键照样能拨
+    fireEvent.keyDown(container.querySelectorAll('.drum')[0]!, { key: 'ArrowUp' });
+    expect(drumValues(container)[0]).toBe('4');
+  });
+
+  it('关掉时正在跑的演示会停下来', async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
+    await advance(2);
+    fireEvent.click(screen.getByRole('switch', { name: '演示模式' }));
+    const snapshot = drumValues(container);
+    await advance(20);
+    expect(drumValues(container)).toEqual(snapshot);
+  });
+});
+
+describe('手动单步', () => {
+  it('切到单步后不自动推进，下一步只拨一次', async () => {
+    vi.useFakeTimers();
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
+    // 一进单步，轨道就该在位：起点、终点都高亮，游标停在起点，不点不动
+    const before = container.querySelector('.demo__orbit');
+    expect(before).not.toBeNull();
+    expect(before?.textContent).toContain('第 1 对');
+    expect(before?.querySelector('.ring__node.is-source')?.textContent).toBe('1');
+    expect(before?.querySelector('.ring__node.is-target')?.textContent).toBe('4');
     await advance(20);
     // 手动模式不排定时器：等多久都不动
     expect(drumValues(container)).toEqual(['1', '2', '8', '8', '4']);
-    expect(container.querySelector('.demo__orbit')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
     // 第 1 对是 1 ↔ 4，向前 1 次
@@ -263,7 +309,7 @@ describe('手动单步', () => {
 
   it('第一步之前「上一步」不可点', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
     const prev = screen.getByRole('button', { name: '上一步' }) as HTMLButtonElement;
     expect(prev.disabled).toBe(true);
   });
@@ -278,11 +324,11 @@ describe('手动单步', () => {
 
   it('退出演示后回到未演示状态，数字保留', () => {
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
     fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
     fireEvent.click(screen.getByRole('button', { name: '退出演示' }));
     // 手动模式下没有「开始演示」，退出后回到「还没开始」，数字留在原地
-    expect(screen.getByText('还没开始')).toBeTruthy();
+    expect(screen.getByText('待演示')).toBeTruthy();
     expect((screen.getByRole('button', { name: '上一步' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
