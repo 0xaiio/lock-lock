@@ -61,6 +61,12 @@ int main() {
     }
 
     std::cout << total << "\n";
+
+    // 轨迹是这个程序额外送的礼物：拨动次数太多时就不打了（几十万行会把
+    // 在线编译服务的输出限制撑爆），这时只对比答案，不对比过程。
+    const std::size_t kTraceLimit = 20000;
+    if (ops.size() > kTraceLimit) return 0;
+
     for (const auto &op : ops) std::cout << op.first << " " << op.second << "\n";
     return 0;
 }

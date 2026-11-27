@@ -3,6 +3,7 @@ import templateSource from '../../samples/program-template.cpp?raw';
 import { OFFICIAL_CASES } from '../core/__fixtures__/officialCases';
 import { analyze, formatAnswer, randomDigits } from '../core/lock';
 import type { PathComparison, TraceOp } from '../core/program';
+import { CE_LABEL, CE_RUN_TIMEOUT_MS } from '../core/remoteLab';
 import { compareRun, type ProgramLab, type ProgramRun, type RunItem } from '../hooks/useProgramLab';
 
 interface ProgramPanelProps {
@@ -133,18 +134,27 @@ export function ProgramPanel({
 
       <div id="lab-body" hidden={!open}>
         {lab.checking ? (
-          <p className="lab__status">正在探测本机的编译服务…</p>
-        ) : lab.available ? (
+          <p className="lab__status">正在找可用的编译服务…</p>
+        ) : lab.backend === 'local' ? (
           <p className="lab__status lab__status--ok">
-            本地编译服务已就绪：<span className="mono">{lab.health?.compiler}</span>，单次编译上限{' '}
-            {(lab.health?.compileTimeoutMs ?? 0) / 1000} 秒、运行上限{' '}
-            {(lab.health?.runTimeoutMs ?? 0) / 1000} 秒。
+            本机编译服务已就绪：<span className="mono">{lab.health?.compiler}</span>
+            ，源码不出这台机器； 单次编译上限 {(lab.health?.compileTimeoutMs ?? 0) / 1000}{' '}
+            秒、运行上限 {(lab.health?.runTimeoutMs ?? 0) / 1000} 秒。
+          </p>
+        ) : lab.backend === 'remote' ? (
+          <p className="lab__status lab__status--ok">
+            用在线编译服务：<span className="mono">{CE_LABEL}</span>（godbolt.org，免费、免注册）。
+            编译与运行都在那边的服务器上完成，单次约 20–60 ms、上限{' '}
+            {Math.round(CE_RUN_TIMEOUT_MS / 1000)} 秒。
+            <span className="lab__status-warn">
+              注意：你贴进来的源码会发送到 godbolt.org；不想外发就在本机跑 <code>npm run dev</code>
+              ，会自动优先用本机 g++。
+            </span>
           </p>
         ) : (
           <p className="lab__status lab__status--warn">
-            没连上本地编译服务：自定义程序需要本机的 <code>npm run dev</code>（或{' '}
-            <code>npm run preview</code>）。在线版（GitHub Pages）是纯静态页面，没有这台编译器 ——
-            想试这一块，把仓库 clone 下来跑本地服务即可。
+            没有可用的编译后端：本地服务没起（本机请跑 <code>npm run dev</code>
+            ），在线服务也被关掉了。
           </p>
         )}
 

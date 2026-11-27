@@ -1823,6 +1823,12 @@ button {
   color: var(--ink-3);
 }
 
+.lab__status-warn {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+
 .lab__status--ok {
   color: var(--ink-2);
 }

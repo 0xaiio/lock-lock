@@ -414,18 +414,57 @@ describe('自定义程序', () => {
     expect(screen.getByRole('textbox', { name: '程序源码' })).toBeTruthy();
   });
 
-  it('连不上编译服务时给提示，并且编译按钮不可点', async () => {
+  it('本机服务连不上时自动切到在线编译服务，并说明源码会外发', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.reject(new Error('offline'))),
     );
     render(<App />);
     openLab();
-    expect(await screen.findByText(/没连上本地编译服务/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: '编译' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: '用当前串跑' }) as HTMLButtonElement).disabled).toBe(
-      true,
+    expect(await screen.findByText(/用在线编译服务/)).toBeTruthy();
+    expect(screen.getAllByText(/godbolt\.org/).length).toBeGreaterThan(0);
+    expect((screen.getByRole('button', { name: '编译' }) as HTMLButtonElement).disabled).toBe(
+      false,
     );
+  });
+
+  it('在线后端：编译与运行都走 Compiler Explorer 的形状', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (String(url).startsWith('/api/lab/health')) {
+          return Promise.reject(new Error('no local service'));
+        }
+        bodies.push(JSON.parse(String(init?.body)));
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              code: 0,
+              execTime: 12,
+              stdout: [{ text: '3' }, { text: '0 1' }, { text: '1 1' }, { text: '1 1' }],
+              stderr: [],
+            }),
+        });
+      }),
+    );
+
+    render(<App />);
+    openLab();
+    expect(await screen.findByText(/用在线编译服务/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '载入模板' }));
+    fireEvent.click(screen.getByRole('button', { name: '编译' }));
+    expect(await screen.findByText(/编译通过（Compiler Explorer/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '用当前串跑' }));
+    expect(await screen.findByText('过程一致')).toBeTruthy();
+
+    // 运行那次请求把输入包进了 stdin 外壳
+    const runBody = bodies[bodies.length - 1] as { source: string };
+    expect(runBody.source).toContain('dup2(pipe_fds[0], 0)');
   });
 
   it('编译通过后能跑当前串，并切到「我的程序」演示', async () => {
@@ -456,7 +495,7 @@ describe('自定义程序', () => {
 
     render(<App />);
     openLab();
-    expect(await screen.findByText(/本地编译服务已就绪/)).toBeTruthy();
+    expect(await screen.findByText(/本机编译服务已就绪/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '载入模板' }));
     const code = screen.getByRole('textbox', { name: '程序源码' }) as HTMLTextAreaElement;
@@ -497,7 +536,7 @@ describe('自定义程序', () => {
 
     render(<App />);
     openLab();
-    await screen.findByText(/本地编译服务已就绪/);
+    await screen.findByText(/本机编译服务已就绪/);
     fireEvent.click(screen.getByRole('button', { name: '编译' }));
     expect(await screen.findByText(/was not declared in this scope/)).toBeTruthy();
     expect((screen.getByRole('button', { name: '用当前串跑' }) as HTMLButtonElement).disabled).toBe(
