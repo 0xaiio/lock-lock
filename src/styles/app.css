@@ -123,7 +123,8 @@ button {
 .masthead__lede {
   grid-column: 1;
   margin-top: 14px;
-  max-width: 56ch;
+  max-width: 660px;
+  text-wrap: pretty;
   color: var(--ink-2);
   font-size: 15.5px;
 }
@@ -2270,4 +2271,85 @@ button {
   .lab__toggle {
     flex-wrap: wrap;
   }
+}
+
+/* ---------- 题面摘要 / 舞台状态 ---------- */
+
+.brief--top {
+  grid-column: 1;
+  justify-self: start;
+  width: min(100%, 660px);
+  margin-top: 20px;
+}
+
+.brief--top summary {
+  padding: 9px 14px;
+  font-size: 12.5px;
+}
+
+.brief--advanced {
+  margin-top: 26px;
+}
+
+.brief--advanced summary {
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+}
+
+.brief__steps {
+  margin: 10px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.75;
+}
+
+.brief__steps li strong {
+  color: var(--ink);
+}
+
+.status--stage {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  z-index: 2;
+  margin: 0;
+}
+
+.status--stage.status--busy {
+  background: rgba(27, 108, 168, 0.1);
+  color: #14527c;
+}
+
+.status--stage.status--busy .status__dot {
+  background: #1b6ca8;
+  box-shadow: 0 0 0 4px rgba(27, 108, 168, 0.12);
+}
+
+@media (max-width: 680px) {
+  .status--stage {
+    position: static;
+    margin: 0 0 2px;
+  }
+}
+
+.lede-br {
+  display: block;
+}
+
+@media (max-width: 680px) {
+  .lede-br {
+    display: none;
+  }
+}
+
+.brief--advanced .brief__body {
+  max-width: 78ch;
+}
+
+.brief__steps .explainer__formula {
+  display: block;
+  margin-top: 8px;
+  font-size: 12.5px;
 }

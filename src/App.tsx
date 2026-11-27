@@ -3,6 +3,7 @@ import { AnalysisSection } from './components/AnalysisSection';
 import { DemoPanel, type DemoMode, type DemoSource } from './components/DemoPanel';
 import { CasePanel } from './components/CasePanel';
 import { Explainer } from './components/Explainer';
+import { ProblemBrief } from './components/ProblemBrief';
 import { ProgramPanel } from './components/ProgramPanel';
 import { LockView } from './components/LockView';
 import { SpecPanel } from './components/SpecPanel';
@@ -281,16 +282,18 @@ export default function App() {
         <h1>密码锁</h1>
         <p className="masthead__lede">
           每次操作，只把其中一位数字向前或向后推 <strong>D</strong> 格。把这串数字拨成左右对称，
-          最少要拨几次？下面的锁可以真的拨，也可以交给标准解法一步步演示。
+          <br className="lede-br" />
+          最少要拨几次自己拨动试试看，也可以交给标准解法或自定义程序一步步演示。
         </p>
-        <p className={`status status--${statusClass}`}>
-          <span className="status__dot" aria-hidden />
-          {statusText}
-        </p>
+        <ProblemBrief />
       </header>
 
       <section className="bench" aria-label="操作台">
         <div className="bench__stage">
+          <p className={`status status--${statusClass} status--stage`}>
+            <span className="status__dot" aria-hidden />
+            {statusText}
+          </p>
           <LockView
             digits={lock.digits}
             n={config.n}
