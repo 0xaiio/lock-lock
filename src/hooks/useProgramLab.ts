@@ -51,6 +51,9 @@ export interface RunItem {
   readonly expected: string;
 }
 
+/** 静态托管（GitHub Pages）构建时置为 'off'，连探针都不发：那里的 /api/lab 一定 404。 */
+const LAB_OFF = import.meta.env.VITE_LAB === 'off';
+
 const EMPTY_HEALTH: LabHealth = {
   ok: false,
   compiler: null,
@@ -82,6 +85,11 @@ export function useProgramLab(): ProgramLab {
   useEffect(() => {
     let alive = true;
     const probe = async () => {
+      if (LAB_OFF) {
+        setHealth(EMPTY_HEALTH);
+        setChecking(false);
+        return;
+      }
       try {
         const response = await fetch('/api/lab/health', {
           headers: { accept: 'application/json' },

@@ -104,3 +104,13 @@ npm run verify:ui  # 用本机 Edge 跑一遍真实交互并截图到 .shots/
 - 数字盘的拖拽与点击走 Pointer Events，桌面与触屏都可用；键盘支持 `↑` / `↓`。
 - 隐藏用例来自题目的 `testsets/current`，随仓库内的 fixture 一起打包；换一套测试集需要重跑 `node scripts/gen-fixtures.mjs`。
 - 刷新恢复状态依赖地址栏 hash；如果手动清掉 hash，页面会回到题面样例一。
+
+## 在线部署
+
+仓库自带 `.github/workflows/deploy.yml`：推到 `main` 就自动跑测试、构建，并用 GitHub Pages 发布到
+<https://0xaiio.github.io/lock-lock/>（Pages 的 Source 设为 **GitHub Actions**，无需额外配置）。
+
+两点说明：
+
+- 静态站点用的是相对路径（`base: './'`），因此放在 `/<仓库名>/` 子路径下也能正常加载。
+- 构建时注入 `VITE_LAB=off`：在线版是纯静态页面，没有那台本机编译器，页面会直接说明这一点，而不是发一个必然 404 的探测请求。想用「自定义程序」，把仓库 clone 下来跑 `npm run dev`。
