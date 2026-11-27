@@ -36,6 +36,10 @@ export interface DemoController {
   readonly progress: number;
   /** 当前正在处理的对，用来在界面上标出对应轨道。 */
   readonly currentPair: number | null;
+  /** 冻结下来的动作脚本（只读）；界面用它回推这一对的起点。 */
+  readonly plan: DemoAction[] | null;
+  /** 脚本里已经走到的位置。 */
+  readonly cursor: number;
   readonly canPrev: boolean;
   readonly canNext: boolean;
   /** 自动播放的每步间隔（毫秒）；手动模式下不生效。 */
@@ -192,6 +196,8 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
     opsTotal,
     progress,
     currentPair,
+    plan,
+    cursor,
     canPrev: plan !== null && cursor > 0,
     canNext: plan === null || cursor < plan.length,
     rateMs,

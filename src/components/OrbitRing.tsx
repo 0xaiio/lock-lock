@@ -24,6 +24,8 @@ interface OrbitRingProps {
   readonly anchor?: number;
   /** 左端此刻的数字；有值时会在轨道上放出游标，并在拨动时沿环移动。 */
   readonly current?: number;
+  /** 这一对的起点数字；缺省取 pair.a。演示中传固定值，起点就不会随拨动移动。 */
+  readonly source?: number;
   readonly width?: number;
   /** 关掉动画（测试或静态展示时用）。 */
   readonly animate?: boolean;
@@ -70,13 +72,15 @@ export function OrbitRing({
   d,
   anchor,
   current,
+  source,
   width = 420,
   animate = true,
   className,
 }: OrbitRingProps) {
   const size = Math.max(1, pair.orbitSize);
   const step = effectiveStep(n, d);
-  const start = anchor ?? pair.a;
+  const sourceDigit = source ?? pair.a;
+  const start = anchor ?? sourceDigit;
 
   const digits = useMemo(() => {
     const list: number[] = [];
@@ -206,7 +210,7 @@ export function OrbitRing({
       {dots.map((index) => {
         const point = pointAt(index, size);
         const value = digits[index] ?? 1;
-        const isSource = value === pair.a;
+        const isSource = value === sourceDigit;
         const isTarget = targetDigit !== null && value === targetDigit;
         const isCursor = cursor !== null && Math.round(cursor) % size === index;
         if (!labelled && !isSource && !isTarget) {

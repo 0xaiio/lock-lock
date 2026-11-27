@@ -278,6 +278,36 @@ describe('演示模式总开关', () => {
     expect(orbit?.querySelector('.ring__traveller')).toBeNull();
   });
 
+  it('起点与目标钉住不动，只有黄色游标跟着拨动走', async () => {
+    vi.useFakeTimers();
+    const { container } = render(<App />);
+    const orbit = container.querySelector('.demo__orbit');
+    const nodeText = (cls: string) =>
+      orbit?.querySelector(`.ring__node.${cls}`)?.textContent?.trim() ?? null;
+
+    // 第 1 对 1 ↔ 4 只需一步，走完就换下一对（2 ↔ 8）
+    fireEvent.click(screen.getByRole('button', { name: '单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
+    // 换到新的一对时游标要跳一帧到位，把时间推过去再断言
+    await advance(4);
+    expect(nodeText('is-source')).toBe('2');
+    expect(nodeText('is-target')).toBe('8');
+    expect(nodeText('is-cursor')).toBe('2');
+
+    // 第 2 对要两步：拨一下之后起点仍是 2、目标仍是 8，游标已经到 5
+    fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
+    await advance(4);
+    expect(nodeText('is-source')).toBe('2');
+    expect(nodeText('is-target')).toBe('8');
+    expect(nodeText('is-cursor')).toBe('5');
+  });
+
+  it('轨道下面给出起点 / 目标 / 当前位置的图例', () => {
+    render(<App />);
+    const legend = document.querySelector('.ring-legend');
+    expect(legend?.textContent?.replace(/\s+/g, '')).toContain('起点目标当前位置');
+  });
+
   it('关掉之后收起轨道，锁交回用户自己拨', () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole('switch', { name: '演示模式' }));

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Analysis, PairAnalysis } from '../core/lock';
 import { RATE_MAX, RATE_MIN, RATE_STEP, type DemoController } from '../hooks/useDemo';
 import { OrbitRing } from './OrbitRing';
@@ -85,6 +85,23 @@ export function DemoPanel({
 
   // 目标固定在环的 12 点：这一对没拨完之前 target 不会变，环就不会每拨一步整体转一格。
   const anchorDigit = pair?.b ?? 1;
+
+  // 起点同样固定：把这一对已经拨过的步数从当前数字倒推回去，
+  // 于是蓝色 src 留在原地，只有黄色游标一格一格往前走。
+  const sourceDigit = useMemo(() => {
+    if (pair === null) return null;
+    const list = demo.plan;
+    if (list === null) return digits[pair.leftIndex];
+    let moved = 0;
+    for (let index = 0; index < demo.cursor && index < list.length; index += 1) {
+      const action = list[index];
+      if (action !== undefined && action.kind === 'op' && action.pairIndex === pair.index) {
+        moved += action.direction === 'forward' ? 1 : -1;
+      }
+    }
+    const raw = (digits[pair.leftIndex] ?? 1) - moved * analysis.d;
+    return ((((raw - 1) % analysis.n) + analysis.n) % analysis.n) + 1;
+  }, [analysis.d, analysis.n, demo.cursor, demo.plan, digits, pair]);
 
   const autoLabel = !demo.active
     ? '开始演示'
@@ -297,9 +314,24 @@ export function DemoPanel({
             n={analysis.n}
             d={analysis.d}
             anchor={anchorDigit}
+            source={sourceDigit ?? undefined}
             current={digits[pair.leftIndex]}
             width={560}
           />
+          <p className="ring-legend">
+            <span className="ring-legend__item">
+              <span className="ring-legend__swatch ring-legend__swatch--src" />
+              起点
+            </span>
+            <span className="ring-legend__item">
+              <span className="ring-legend__swatch ring-legend__swatch--target" />
+              目标
+            </span>
+            <span className="ring-legend__item">
+              <span className="ring-legend__swatch ring-legend__swatch--cursor" />
+              当前位置
+            </span>
+          </p>
         </div>
       )}
 

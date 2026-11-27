@@ -19,6 +19,11 @@
   --accent-wash: rgba(18, 128, 122, 0.1);
   --alert: #a3432c;
   --alert-wash: rgba(163, 67, 44, 0.1);
+  /* 轨道环上的三个角色：起点蓝、目标绿、当前游标黄。 */
+  --ring-src: #2f6fd0;
+  --ring-target: #2f8f52;
+  --ring-cursor: #e0a40b;
+  --ring-cursor-ink: #8f6a06;
   --font-display: 'Bahnschrift', 'DIN Alternate', 'Oswald', 'Segoe UI', sans-serif;
   --font-text: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
@@ -1150,7 +1155,7 @@ button {
 
 .ring__path {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--ink-3);
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-dasharray: 7 6;
@@ -1158,11 +1163,11 @@ button {
 }
 
 .ring__arrow-head {
-  fill: var(--accent);
+  fill: var(--ink-3);
 }
 
 .ring__arrow {
-  fill: var(--accent);
+  fill: var(--ink-3);
 }
 
 .ring__tick {
@@ -1183,49 +1188,92 @@ button {
   dominant-baseline: central;
 }
 
-.ring__node.is-source.is-target .ring__node-disc {
-  fill: var(--ink);
-  stroke: var(--accent);
-  stroke-width: 2.4;
-}
-
-.ring__node.is-source.is-target .ring__node-text {
-  fill: var(--paper);
-}
-
+/* 起点（蓝）与目标（绿）在整段演示里都钉住不动，只有游标（黄）走。 */
 .ring__node.is-source .ring__node-disc {
-  fill: var(--ink);
-  stroke: var(--ink);
+  fill: var(--ring-src);
+  stroke: var(--ring-src);
+  stroke-width: 1.4;
 }
 
 .ring__node.is-source .ring__node-text {
-  fill: #f7f7f1;
+  fill: #f8f8f6;
 }
 
 .ring__node.is-target .ring__node-disc {
-  fill: var(--accent-wash);
-  stroke: var(--accent);
-  stroke-width: 2;
+  fill: var(--ring-target);
+  stroke: var(--ring-target);
+  stroke-width: 1.4;
 }
 
 .ring__node.is-target .ring__node-text {
-  fill: var(--accent-deep);
+  fill: #f8f8f6;
+}
+
+/* 起点就是目标（这一对已经对齐）：绿底 + 蓝圈，两种身份都在。 */
+.ring__node.is-source.is-target .ring__node-disc {
+  fill: var(--ring-target);
+  stroke: var(--ring-src);
+  stroke-width: 2.6;
+}
+
+.ring__node.is-source.is-target .ring__node-text {
+  fill: #f8f8f6;
 }
 
 .ring__node.is-cursor .ring__node-disc {
-  stroke: var(--accent);
-  stroke-width: 2.4;
+  stroke: var(--ring-cursor);
+  stroke-width: 3;
+}
+
+.ring__node.is-cursor:not(.is-source):not(.is-target) .ring__node-text {
+  fill: var(--ring-cursor-ink);
 }
 
 .ring__traveller {
-  fill: var(--accent);
-  opacity: 0.9;
+  fill: var(--ring-cursor);
+  stroke: #fff;
+  stroke-width: 1.2;
+  opacity: 0.95;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ring__traveller {
     display: none;
   }
+}
+
+.ring-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.ring-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ring-legend__swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.ring-legend__swatch--src {
+  background: var(--ring-src);
+}
+
+.ring-legend__swatch--target {
+  background: var(--ring-target);
+}
+
+.ring-legend__swatch--cursor {
+  background: var(--ring-cursor);
 }
 
 .dirkey {
