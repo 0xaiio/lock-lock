@@ -2264,6 +2264,113 @@ button {
   color: var(--ink-3);
 }
 
+/* ---------- 引导：三步拿到轨迹 ---------- */
+
+.lab__guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--panel-2);
+}
+
+.lab__guide-steps {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.lab__guide-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab__guide-step.is-done {
+  color: var(--ink);
+}
+
+.lab__guide-num {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.lab__guide-step.is-done .lab__guide-num {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+}
+
+.lab__guide-arrow {
+  color: var(--rule-strong);
+}
+
+.lab__guide-note {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- 轨迹怎么打印 ---------- */
+
+.lab__howto {
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+
+.lab__howto summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.lab__howto-body {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.lab__howto-code {
+  margin: 8px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--panel);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--ink);
+}
+
+.lab__howto-body code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
 /* ---------- 自定义程序：折叠头 ---------- */
 
 .lab__head {

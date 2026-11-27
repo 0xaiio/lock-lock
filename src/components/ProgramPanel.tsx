@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import templateSource from '../../samples/program-template.cpp?raw';
 import { OFFICIAL_CASES } from '../core/__fixtures__/officialCases';
 import { analyze, formatAnswer, randomDigits } from '../core/lock';
@@ -18,6 +18,8 @@ interface ProgramPanelProps {
   /** 展开 / 收起：点演示面板的「我的程序」会自动展开这一块。 */
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** 预览一下「我的程序」在哪一步卡住：从演示面板点「去编译并跑一次」时自增。 */
+  readonly runRequest?: number;
 }
 
 const VERDICT_LABEL: Record<PathComparison['verdict'], string> = {
@@ -54,6 +56,7 @@ export function ProgramPanel({
   onUseOps,
   open,
   onOpenChange,
+  runRequest = 0,
 }: ProgramPanelProps) {
   const [source, setSource] = useState('');
   const [name, setName] = useState('my-lock.cpp');
@@ -93,6 +96,32 @@ export function ProgramPanel({
     setCurrent(null);
     await lab.runBatch(randomCases(20));
   }, [lab]);
+
+  /**
+   * 一键跑通：没源码就先用模板，没编译过就先编译，然后跑当前输入，
+   * 拿到轨迹后直接交给演示面板 —— 这样「我的程序还没有轨迹」不再是个死胡同。
+   */
+  const quickStart = useCallback(async () => {
+    const text = source === '' ? templateSource : source;
+    if (source === '') {
+      setSource(text);
+      setName('program-template.cpp');
+    }
+    const compiled =
+      lab.phase === 'ready' ||
+      (await lab.compile(text, source === '' ? 'program-template.cpp' : name));
+    if (!compiled) return;
+    const run = await lab.runInput(inputText, '当前输入', expected);
+    setCurrent(run);
+    if (run !== null && run.ops.length > 0) onUseOps(run.ops);
+  }, [expected, inputText, lab, name, onUseOps, source]);
+
+  const requestedRef = useRef(runRequest);
+  useEffect(() => {
+    if (runRequest === requestedRef.current) return;
+    requestedRef.current = runRequest;
+    void quickStart();
+  }, [quickStart, runRequest]);
 
   const comparison = useMemo(
     () => compareRun(analyze(digits, n, d), digits, current, n, d),
@@ -158,6 +187,39 @@ export function ProgramPanel({
           </p>
         )}
 
+        <div className="lab__guide">
+          <ol className="lab__guide-steps">
+            <li className={`lab__guide-step${source !== '' ? ' is-done' : ''}`}>
+              <span className="lab__guide-num">1</span>
+              {source !== '' ? '源码就位' : '贴代码或载入模板'}
+            </li>
+            <li className="lab__guide-arrow" aria-hidden>
+              →
+            </li>
+            <li className={`lab__guide-step${lab.phase === 'ready' ? ' is-done' : ''}`}>
+              <span className="lab__guide-num">2</span>
+              编译通过
+            </li>
+            <li className="lab__guide-arrow" aria-hidden>
+              →
+            </li>
+            <li className={`lab__guide-step${current !== null ? ' is-done' : ''}`}>
+              <span className="lab__guide-num">3</span>
+              跑一次当前输入
+            </li>
+          </ol>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => void quickStart()}
+            disabled={!lab.available || lab.busy}
+          >
+            {lab.busy ? '正在跑…' : '一键跑通'}
+          </button>
+          <p className="lab__guide-note">
+            「一键跑通」= 用当前源码编译 + 拿锁上的密码跑一遍，成功就把轨迹交给上面的演示面板。
+          </p>
+        </div>
         <div className="lab__grid">
           <div className="lab__editor">
             <div className="lab__bar">
@@ -214,6 +276,26 @@ export function ProgramPanel({
                 {lab.diagnostics}
               </pre>
             )}
+
+            <details className="lab__howto">
+              <summary>轨迹怎么打印？没有轨迹会怎样？</summary>
+              <div className="lab__howto-body">
+                <p>
+                  轨迹只能由你的程序自己打印 —— 答案（一个数字）里读不出它内部把哪一位往哪边拨了。
+                  协议很简单：第一行答案，之后每行 <code>盘位下标 方向</code>，下标从 0 开始，方向{' '}
+                  <code>1</code> 是向前（+D）、<code>-1</code> 是向后（−D）。
+                </p>
+                <pre className="lab__howto-code">{`cout << total << '\\n';
+for (const auto& op : ops) {
+  cout << op.dial << ' ' << (op.dir > 0 ? 1 : -1) << '\\n';
+}`}</pre>
+                <p>
+                  不打印轨迹也能用：答案是数字或 <code>Impossible</code> 就能跑官方 22 例、随机 20
+                  组，
+                  只是对比结论会显示「只对比了答案」，也不能按你的路径演示。点上面的「载入模板」可以看到完整写法。
+                </p>
+              </div>
+            </details>
           </div>
 
           <aside className="lab__side">

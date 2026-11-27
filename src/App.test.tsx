@@ -430,6 +430,41 @@ describe('用例台', () => {
   });
 });
 
+it('「我的程序」没轨迹时给出一键入口，点它就直接编译并跑出轨迹', async () => {
+  // 本机没服务时走在线后端；Compiler Explorer 的编译与运行是同一个 URL，所以桩要一次给全。
+  stubLab({
+    health: { ok: false },
+    compile: {
+      code: 0,
+      didExecute: true,
+      execTime: 12,
+      stdout: [{ text: '3' }, { text: '0 1' }, { text: '1 1' }, { text: '1 1' }],
+      stderr: [],
+    },
+  });
+
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: '我的程序' }));
+  expect(screen.getByText(/我的程序还没有轨迹/)).toBeTruthy();
+  // 先等后端探测完（本机没服务 → 在线编译服务），再点一键入口。
+  await waitFor(() => expect(screen.getByText(/用在线编译服务/)).toBeTruthy());
+
+  fireEvent.click(screen.getByRole('button', { name: /去编译并跑一次/ }));
+  await waitFor(() => {
+    expect(screen.getByText('开 · 我的程序驱动')).toBeTruthy();
+  });
+  expect(screen.getByRole('button', { name: '开始演示' })).toBeTruthy();
+});
+
+it('自定义程序区有三步指引与「一键跑通」', () => {
+  stubLab({ health: { ok: false } });
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /自定义程序/ }));
+  expect(screen.getByText('一键跑通')).toBeTruthy();
+  expect(screen.getByText('跑一次当前输入')).toBeTruthy();
+  expect(screen.getByText(/轨迹怎么打印/)).toBeTruthy();
+});
+
 describe('自定义程序', () => {
   function openLab() {
     fireEvent.click(screen.getByRole('button', { name: /自定义程序/ }));

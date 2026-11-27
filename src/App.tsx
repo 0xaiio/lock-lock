@@ -65,6 +65,8 @@ export default function App() {
   const [demoSource, setDemoSource] = useState<DemoSource>('standard');
   // 自定义程序紧挨着演示面板放，选「我的程序」时自动展开。
   const [labOpen, setLabOpen] = useState(false);
+  // 自增一次 = 请「自定义程序」立刻编译并跑一遍当前输入（从演示面板跳过去用）。
+  const [setupTick, setSetupTick] = useState(0);
   // 自定义程序产出的轨迹。带上当时的输入，输入一变轨迹就作废，避免拿错数据演示。
   const [customTrace, setCustomTrace] = useState<{ input: string; ops: TraceOp[] } | null>(null);
   const lab = useProgramLab();
@@ -222,6 +224,14 @@ export default function App() {
     [inputText, stopDemo],
   );
 
+  // 我的程序还没有轨迹：展开自定义程序并请它跑一次，轨迹回来就自动接上。
+  const requestCustomSetup = useCallback(() => {
+    setDemoOn(true);
+    setDemoSource('custom');
+    setLabOpen(true);
+    setSetupTick((tick) => tick + 1);
+  }, []);
+
   // 点「我的程序」就把自定义程序区拉出来；标准程序不需要它。
   const changeSource = useCallback((next: DemoSource) => {
     setDemoSource(next);
@@ -348,6 +358,7 @@ export default function App() {
             source={demoSource}
             onSourceChange={changeSource}
             customReady={customOps !== null}
+            onSetupCustom={requestCustomSetup}
             onStart={startDemo}
             onNext={nextDemoStep}
           />
@@ -433,6 +444,7 @@ export default function App() {
         onUseOps={useProgramOps}
         open={labOpen}
         onOpenChange={setLabOpen}
+        runRequest={setupTick}
       />
 
       <CasePanel onLoad={loadParsed} />

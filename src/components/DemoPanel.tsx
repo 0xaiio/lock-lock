@@ -23,6 +23,8 @@ interface DemoPanelProps {
   readonly onSourceChange: (source: DemoSource) => void;
   /** 自定义程序是否已经产出了可回放的轨迹。 */
   readonly customReady: boolean;
+  /** 我的程序还没有轨迹时的动作：编译 + 跑一次，把轨迹交给演示面板。 */
+  readonly onSetupCustom?: () => void;
   /** 演示模式下聚焦的那一对：还没开播时是第一对没对齐的，开播后跟着游标走。 */
   readonly pair: PairAnalysis | null;
   readonly onStart: () => void;
@@ -39,7 +41,8 @@ const CUSTOM_HINT: Record<DemoMode, string> = {
   manual: '按你程序的轨迹走，点一下才拨一下，「上一步」可以退回去。',
 };
 
-const CUSTOM_EMPTY = '我的程序还没有轨迹：先在下面把程序编好、跑一遍，再回来点「开始演示」。';
+const CUSTOM_EMPTY =
+  '我的程序还没有轨迹：轨迹要由程序自己打印。到下面「自定义程序」点「一键跑通」（编译 + 跑当前输入），拿到轨迹后这里会自动接上。';
 
 const OFF_HINT =
   '锁交回你手里：点数字盘的上/下半边、上下拖动，或聚焦后按 ↑ ↓，一次手势就是一次拨动。';
@@ -69,6 +72,7 @@ export function DemoPanel({
   source,
   onSourceChange,
   customReady,
+  onSetupCustom,
   pair,
   onStart,
   onNext,
@@ -181,6 +185,14 @@ export function DemoPanel({
                 ? CUSTOM_HINT[mode]
                 : CUSTOM_EMPTY
               : HINT[mode]}
+          {on && source === 'custom' && !customReady && onSetupCustom !== undefined && (
+            <>
+              {' '}
+              <button type="button" className="link-btn" onClick={onSetupCustom}>
+                去编译并跑一次 →
+              </button>
+            </>
+          )}
         </p>
       </div>
 
