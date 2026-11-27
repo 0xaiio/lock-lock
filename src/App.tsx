@@ -85,6 +85,9 @@ export default function App() {
   }, [config, lock.digits]);
 
   const activePair = analysis.pairs[pairedIndex] ?? analysis.pairs[0] ?? null;
+  // 演示中锁面的高亮与自动横向滚动要跟着正在拨的那一对走，而不是跟着表格里的选中项。
+  const demoPair = demo.currentPair === null ? null : (analysis.pairs[demo.currentPair] ?? null);
+  const lockPair = demo.active && demoPair !== null ? demoPair : activePair;
   const aligned = analysis.pairs.filter((pair) => pair.cost === 0).length;
 
   const applyConfig = useCallback(
@@ -230,7 +233,7 @@ export default function App() {
             n={config.n}
             d={config.d}
             open={analysis.palindrome}
-            activePair={activePair}
+            activePair={lockPair}
             blockedPair={analysis.blockedPair}
             lastOp={lock.lastOp}
             onOperate={operate}

@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PairAnalysis } from '../core/lock';
 import type { LastOp } from '../state/lockState';
 
@@ -75,7 +75,8 @@ function Drum({ index, value, n, width, height, turn, role, blocked, step, onOpe
       className={`drum${pressed ? ' is-pressed' : ''}${role ? ` is-${role}` : ''}${
         blocked ? ' is-blocked' : ''
       }`}
-      style={{ width, height, '--drum-font': `${fontSize}px` } as React.CSSProperties}
+      data-index={index}
+      style={{ width, height, '--drum-font': `${fontSize}px` } as CSSProperties}
       role="spinbutton"
       tabIndex={0}
       aria-label={`第 ${index + 1} 位，当前 ${value}`}
@@ -101,7 +102,7 @@ function Drum({ index, value, n, width, height, turn, role, blocked, step, onOpe
           {text}
         </span>
       </span>
-      {width >= 46 && (
+      {width >= 60 && (
         <>
           <span className="drum__cue drum__cue--up" aria-hidden>
             ▲ +{step}
@@ -146,34 +147,66 @@ export function LockView({
   onOperate,
 }: LockViewProps) {
   const count = digits.length;
-  const condensed = count > 24;
-  const visibleIndices = condensed
-    ? [
-        ...Array.from({ length: 6 }, (_, index) => index),
-        ...Array.from({ length: 6 }, (_, index) => count - 6 + index),
-      ]
-    : Array.from({ length: count }, (_, index) => index);
-  const slots = condensed ? 14 : count;
 
   const bodyRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
+  const [span, setSpan] = useState({ from: 1, to: Math.max(1, count) });
+
   useLayoutEffect(() => {
     const element = bodyRef.current;
     if (element === null) return;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry !== undefined) setBodyWidth(entry.contentRect.width);
+      if (entry !== undefined) setBodyWidth(entry.target.getBoundingClientRect().width);
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   const measured = bodyWidth > 0 ? bodyWidth : 780;
+  // 82 是两侧螺丝与缝隙，滚动窗口的内边距已经算在它自己的 clientWidth 里。
   const usable = Math.max(180, measured - 82);
-  const width = Math.max(22, Math.min(112, Math.floor((usable - (slots - 1) * 2) / slots)));
+  // 位数多的时候数字盘缩到 40px 就不再缩，改成横向滚动，避免每格小到看不清。
+  const fitted = Math.floor((usable - (count - 1) * 2) / Math.max(count, 1));
+  const width = Math.max(40, Math.min(112, fitted));
   const height = Math.round(width * 1.34);
-  // 位数很少时把锁体收窄，免得两个数字盘漂在一大片黑窗中间。
-  const bodyMax = Math.min(780, 210 + slots * 118);
+  const cell = width + 2;
+  const stripWidth = count * cell;
+  const scrollable = stripWidth > usable + 2;
+  // 位数很少时把锁体收窄，免得几个数字盘漂在一大片黑窗中间。
+  const bodyMax = Math.min(780, 210 + Math.min(count, 8) * 118);
+
+  // 演示（或选中某一对）时，把正在拨的那一位滑进可视区。
+  const focus = activePair?.leftIndex ?? 0;
+  useEffect(() => {
+    const element = scrollerRef.current;
+    if (element === null || !scrollable) return;
+    const target = element.querySelector<HTMLElement>(`[data-index="${focus}"]`);
+    if (target === null) return;
+    if (typeof element.scrollTo !== 'function') return;
+    const left = target.offsetLeft - (element.clientWidth - target.offsetWidth) / 2;
+    const max = element.scrollWidth - element.clientWidth;
+    element.scrollTo({ left: Math.max(0, Math.min(max, left)), behavior: 'smooth' });
+  }, [focus, scrollable, cell]);
+
+  // 滚动时更新「第 a–b 位」的提示。
+  useEffect(() => {
+    const element = scrollerRef.current;
+    if (element === null) return;
+    const measure = () => {
+      // 用 ceil：两端露出半格时也算进可视范围，提示里不会漏掉能看见的那一位。
+      const visible = Math.max(1, Math.ceil(element.clientWidth / cell));
+      const from = Math.min(count, Math.floor(element.scrollLeft / cell) + 1);
+      setSpan({ from, to: Math.min(count, from + visible - 1) });
+    };
+    const frame = window.requestAnimationFrame(measure);
+    element.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      element.removeEventListener('scroll', measure);
+    };
+  }, [cell, count]);
 
   return (
     <div
@@ -202,29 +235,30 @@ export function LockView({
       <div className="lock__body" ref={bodyRef}>
         <span className="lock__screw lock__screw--left" aria-hidden />
         <div
-          className="lock__dials"
-          role="group"
-          aria-label="数字盘"
-          style={{ maxWidth: slots * 118 + 16 }}
+          className={`lock__scroller${scrollable ? ' is-scrollable' : ''}`}
+          ref={scrollerRef}
+          tabIndex={scrollable ? 0 : -1}
+          role={scrollable ? 'region' : undefined}
+          aria-label={scrollable ? `数字盘，共 ${count} 位，可横向滚动` : undefined}
         >
-          {visibleIndices.map((index, position) => {
-            const digit = digits[index] ?? 1;
-            const role: 'left' | 'right' | 'mid' | null =
-              activePair === null
-                ? null
-                : index === activePair.leftIndex
-                  ? 'left'
-                  : index === activePair.rightIndex
-                    ? 'right'
-                    : null;
-            return (
-              <Fragment key={index}>
-                {condensed && position === 6 && (
-                  <span className="lock__gap" aria-hidden>
-                    中间 {count - 12} 位
-                  </span>
-                )}
+          <div
+            className="lock__dials"
+            role="group"
+            aria-label="数字盘"
+            style={{ width: stripWidth }}
+          >
+            {digits.map((digit, index) => {
+              const role: 'left' | 'right' | 'mid' | null =
+                activePair === null
+                  ? null
+                  : index === activePair.leftIndex
+                    ? 'left'
+                    : index === activePair.rightIndex
+                      ? 'right'
+                      : null;
+              return (
                 <Drum
+                  key={index}
                   index={index}
                   value={digit}
                   n={n}
@@ -240,12 +274,19 @@ export function LockView({
                   step={d}
                   onOperate={onOperate}
                 />
-              </Fragment>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
         <span className="lock__screw lock__screw--right" aria-hidden />
       </div>
+
+      {scrollable && (
+        <p className="lock__span">
+          <span aria-hidden>←</span>第 {span.from}–{span.to} 位 / 共 {count} 位
+          <span aria-hidden>→</span>
+        </p>
+      )}
 
       <div className={`lock__verdict${open ? ' is-open' : ''}`}>
         <span className="lock__verdict-dot" aria-hidden />

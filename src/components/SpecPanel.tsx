@@ -65,7 +65,7 @@ export function SpecPanel({
     {
       key: 'w' as const,
       label: '位数 W',
-      hint: `${CONFIG_LIMITS.w.min}–${CONFIG_LIMITS.w.max} 位，超过 24 位折叠显示`,
+      hint: `${CONFIG_LIMITS.w.min}–${CONFIG_LIMITS.w.max} 位，超过可视宽度可横向滚动`,
       step: 1,
     },
     {

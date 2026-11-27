@@ -30,6 +30,12 @@ function resetHash(): void {
   window.history.replaceState(null, '', window.location.pathname);
 }
 
+/** 用地址栏里那套参数给首屏喂一个固定状态。 */
+function loadHash(w: string, n: string, d: string): void {
+  const digits = Array.from({ length: Number(w) }, (_, index) => (index % Number(n)) + 1).join('.');
+  window.history.replaceState(null, '', `#w=${w}&n=${n}&d=${d}&digits=${digits}`);
+}
+
 beforeEach(() => {
   resetHash();
 });
@@ -131,6 +137,20 @@ describe('不可达与题面用例', () => {
     fireEvent.click(within(specPanel()).getByRole('button', { name: '全部拨到 1' }));
     expect(drumValues(container)).toEqual(['1', '1', '1', '1', '1']);
     expect(container.querySelector('.io__code--answer')?.textContent).toBe('0');
+  });
+
+  it('位数超过一屏时横向滚动，并给出「第 a–b 位」提示', () => {
+    loadHash('30', '12', '5');
+    const { container } = render(<App />);
+    expect(container.querySelectorAll('.drum')).toHaveLength(30);
+    expect(container.querySelector('.lock__scroller.is-scrollable')).not.toBeNull();
+    expect(container.querySelector('.lock__span')?.textContent).toContain('共 30 位');
+  });
+
+  it('位数很少时不出现滚动条', () => {
+    const { container } = render(<App />);
+    expect(container.querySelector('.lock__scroller.is-scrollable')).toBeNull();
+    expect(container.querySelector('.lock__span')).toBeNull();
   });
 
   it('改 W 会把数字盘补齐', async () => {

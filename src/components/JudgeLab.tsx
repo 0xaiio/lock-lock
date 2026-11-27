@@ -17,8 +17,8 @@ const STATUS_LABEL: Record<CaseStatus, string> = {
 const ROW_LIMIT = 12;
 
 function caseTag(name: string): string {
-  if (name.includes('/public/')) return '公开';
-  if (name.includes('/hidden/')) return '隐藏';
+  if (name.startsWith('public/')) return '公开';
+  if (name.startsWith('hidden/')) return '隐藏';
   return '';
 }
 
@@ -154,8 +154,21 @@ export function JudgeLab({ onLoad }: JudgeLabProps) {
                 <thead>
                   <tr>
                     <th scope="col">用例</th>
-                    <th scope="col">期望</th>
-                    <th scope="col">实际</th>
+                    <th scope="col" className="cases__num">
+                      W
+                    </th>
+                    <th scope="col" className="cases__num">
+                      N
+                    </th>
+                    <th scope="col" className="cases__num">
+                      D
+                    </th>
+                    <th scope="col" className="cases__answer">
+                      期望
+                    </th>
+                    <th scope="col" className="cases__answer">
+                      实际
+                    </th>
                     <th scope="col">结果</th>
                     <th scope="col">
                       <span className="sr-only">操作</span>
@@ -163,34 +176,43 @@ export function JudgeLab({ onLoad }: JudgeLabProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((result) => (
-                    <tr key={result.name} className={result.status === 'pass' ? '' : 'is-flagged'}>
-                      <td className="cases__name">
-                        {caseTag(result.name) !== '' && (
-                          <span className="cases__tag">{caseTag(result.name)}</span>
-                        )}
-                        {baseName(result.name)}
-                      </td>
-                      <td>{result.expected?.trim() ?? '—'}</td>
-                      <td>{result.actual ?? '—'}</td>
-                      <td>
-                        <span className={`badge badge--${result.status}`}>
-                          {STATUS_LABEL[result.status]}
-                        </span>
-                      </td>
-                      <td>
-                        {result.input !== null && (
-                          <button
-                            type="button"
-                            className="link-btn"
-                            onClick={() => loadCase(result)}
-                          >
-                            装到锁上
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {visible.map((result) => {
+                    const spec = result.input;
+                    return (
+                      <tr
+                        key={result.name}
+                        className={result.status === 'pass' ? '' : 'is-flagged'}
+                      >
+                        <td className="cases__name">
+                          {caseTag(result.name) !== '' && (
+                            <span className="cases__tag">{caseTag(result.name)}</span>
+                          )}
+                          {baseName(result.name)}
+                        </td>
+                        <td className="cases__num">{spec?.w ?? '—'}</td>
+                        <td className="cases__num">{spec?.n ?? '—'}</td>
+                        <td className="cases__num">{spec?.d ?? '—'}</td>
+                        <td className="cases__answer">{result.expected?.trim() ?? '—'}</td>
+                        <td className="cases__answer">{result.actual ?? '—'}</td>
+                        <td>
+                          <span className={`badge badge--${result.status}`}>
+                            {STATUS_LABEL[result.status]}
+                          </span>
+                        </td>
+                        <td>
+                          {result.input !== null && (
+                            <button
+                              type="button"
+                              className="link-btn"
+                              onClick={() => loadCase(result)}
+                            >
+                              装到锁上
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
