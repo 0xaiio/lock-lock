@@ -146,10 +146,12 @@ describe('不可达与题面用例', () => {
 });
 
 describe('演示节奏与模式', () => {
-  it('自动演示按选定的每步间隔推进：0.4 秒比 2.5 秒快', async () => {
+  it('自动演示按输入的每步间隔推进：0.4 秒比 2.5 秒快', async () => {
     vi.useFakeTimers();
     const fast = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '0.4 秒' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每步间隔（秒）' }), {
+      target: { value: '0.4' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     await advance(5); // 1.5 秒：0.4 秒节奏已经拨出第一步
     expect(drumValues(fast.container)[0]).toBe('4');
@@ -157,10 +159,34 @@ describe('演示节奏与模式', () => {
     resetHash();
 
     const slow = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '2.5 秒' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每步间隔（秒）' }), {
+      target: { value: '2.5' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     await advance(5); // 同样的 1.5 秒，2.5 秒节奏还停在旁白
     expect(drumValues(slow.container)).toEqual(['1', '2', '8', '8', '4']);
+  });
+
+  it('每步间隔超出范围会在失焦时夹到 0.1 ~ 5 秒', () => {
+    render(<App />);
+    const rate = screen.getByRole('spinbutton', { name: '每步间隔（秒）' }) as HTMLInputElement;
+    fireEvent.change(rate, { target: { value: '99' } });
+    fireEvent.blur(rate);
+    expect(rate.value).toBe('5.0');
+    fireEvent.change(rate, { target: { value: '0' } });
+    fireEvent.blur(rate);
+    expect(rate.value).toBe('0.1');
+  });
+
+  it('小数间隔可以正常输入，输入过程中不会被改写', () => {
+    render(<App />);
+    const rate = screen.getByRole('spinbutton', { name: '每步间隔（秒）' }) as HTMLInputElement;
+    fireEvent.change(rate, { target: { value: '0' } });
+    expect(rate.value).toBe('0');
+    fireEvent.change(rate, { target: { value: '0.4' } });
+    expect(rate.value).toBe('0.4');
+    fireEvent.blur(rate);
+    expect(rate.value).toBe('0.4');
   });
 
   it('自动播放中切到手动单步会立刻停下', async () => {
@@ -205,8 +231,11 @@ describe('手动单步', () => {
     expect(orbit).not.toBeNull();
     // 第 1 对拨完，轨道跟着走到第 2 对（2 与 8）
     expect(orbit?.textContent).toContain('第 2 对');
-    expect(orbit?.textContent).toContain('轨道长度 8');
-    expect(orbit?.querySelector('.orbit__cell.is-current')).not.toBeNull();
+    const ring = orbit?.querySelector('.ring');
+    expect(ring?.getAttribute('data-orbit-size')).toBe('8');
+    expect(ring?.querySelector('.ring__node.is-source')).not.toBeNull();
+    expect(ring?.querySelector('.ring__node.is-target')).not.toBeNull();
+    expect(ring?.querySelector('.ring__path')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '上一步' }));
     expect(drumValues(container)).toEqual(['1', '2', '8', '8', '4']);

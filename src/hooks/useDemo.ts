@@ -16,8 +16,9 @@ interface DemoOptions {
   readonly dispatch: (action: LockAction) => void;
 }
 
-/** 自动演示可选的每步间隔（毫秒）。 */
-export const RATE_OPTIONS = [400, 800, 1500, 2500] as const;
+/** 自动演示的每步间隔（毫秒），界面上是一个可上下调的秒数输入框。 */
+export const RATE_MIN = 0.1;
+export const RATE_MAX = 5;
 export const DEFAULT_RATE = 800;
 
 export interface DemoController {

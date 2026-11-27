@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import type { Analysis } from '../core/lock';
-import { RATE_OPTIONS, type DemoController } from '../hooks/useDemo';
-import { OrbitTrack } from './OrbitTrack';
+import { RATE_MAX, RATE_MIN, type DemoController } from '../hooks/useDemo';
+import { OrbitRing } from './OrbitRing';
 
 export type DemoMode = 'auto' | 'manual';
 
@@ -15,15 +16,17 @@ interface DemoPanelProps {
 }
 
 const MODE_HINT: Record<DemoMode, string> = {
-  auto: '按选定节奏自动推进，中途可暂停。',
+  auto: '按选定的每步间隔自动推进，中途可暂停。',
   manual: '每点一次只拨一下，节奏完全由你掌握。',
 };
 
+const formatRate = (ms: number) => (ms / 1000).toFixed(1);
+
 /**
  * 演示控制台，两种驱动方式分开：
- *   - 自动演示：选每步间隔（0.4 / 0.8 / 1.5 / 2.5 秒），开始后自动推进，可暂停继续；
+ *   - 自动演示：每步间隔是一个可上下调的秒数输入框，开始后自动推进，可暂停继续；
  *   - 手动单步：没有定时器，只有「上一步」「下一步」。
- * 两种方式共用同一个游标，切换时不会丢进度，都会把这一对的轨道条摆在旁边。
+ * 两种方式共用同一个游标，旁边的环形轨道实时显示这一对在环上的位置与方向。
  */
 export function DemoPanel({
   demo,
@@ -34,12 +37,28 @@ export function DemoPanel({
   onStart,
   onNext,
 }: DemoPanelProps) {
+  // 输入中的原文单独存；不输入时永远以 demo.rateMs 为准，避免用 effect 回写自己。
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const rateText = rateDraft ?? formatRate(demo.rateMs);
+
+  const applyRate = (raw: string, finalize: boolean) => {
+    const value = Number.parseFloat(raw);
+    if (Number.isFinite(value)) {
+      const clamped = Math.min(RATE_MAX, Math.max(RATE_MIN, value));
+      demo.setRateMs(Math.round(clamped * 1000));
+    }
+    if (finalize) setRateDraft(null);
+  };
+
   const pair =
     demo.currentPair === null
       ? null
       : (analysis.pairs.find((item) => item.index === demo.currentPair) ??
         analysis.pairs[demo.currentPair] ??
         null);
+
+  // 目标固定在环的 12 点：这一对没拨完之前 target 不会变，环就不会每拨一步整体转一格。
+  const anchorDigit = pair?.b ?? 1;
 
   const autoLabel = !demo.active
     ? '开始演示'
@@ -73,6 +92,12 @@ export function DemoPanel({
   };
 
   const count = `${demo.opsDone} / ${demo.opsTotal} 次拨动`;
+  const direction =
+    pair === null || pair.direction === 'none'
+      ? ''
+      : pair.direction === 'forward'
+        ? '向前'
+        : '向后';
 
   return (
     <div className="demo" aria-live="polite">
@@ -104,20 +129,28 @@ export function DemoPanel({
             {autoLabel}
           </button>
 
-          <div className="demo__rate" role="group" aria-label="每步间隔">
+          <label className="demo__rate">
             <span className="demo__rate-label">每步</span>
-            {RATE_OPTIONS.map((ms) => (
-              <button
-                key={ms}
-                type="button"
-                className={`chip chip--rate${demo.rateMs === ms ? ' is-active' : ''}`}
-                aria-pressed={demo.rateMs === ms}
-                onClick={() => demo.setRateMs(ms)}
-              >
-                {ms / 1000} 秒
-              </button>
-            ))}
-          </div>
+            <input
+              className="demo__rate-input"
+              type="number"
+              inputMode="decimal"
+              min={RATE_MIN}
+              max={RATE_MAX}
+              step={0.1}
+              value={rateText}
+              aria-label="每步间隔（秒）"
+              onChange={(event) => {
+                setRateDraft(event.target.value);
+                applyRate(event.target.value, false);
+              }}
+              onBlur={() => applyRate(rateDraft ?? rateText, true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+            />
+            <span className="demo__rate-unit">秒</span>
+          </label>
 
           {demo.batch > 1 && (
             <span className="demo__batch">大用例每步合并 {demo.batch} 次拨动</span>
@@ -163,34 +196,21 @@ export function DemoPanel({
         </div>
       )}
 
-      <p className={`demo__caption${demo.playing ? ' is-live' : ''}`}>
-        {demo.caption ||
-          (mode === 'auto'
-            ? '按「开始演示」，标准程序会按选定节奏一对一对地把左边拨到右边。'
-            : '点「下一步 →」，每点一次只拨一下；想回看就点「← 上一步」。')}
-      </p>
-
-      {demo.active && (
-        <p className={`demo__pending${demo.playing ? ' is-live' : ''}`}>
-          {demo.pending || '已经到最后一步，可以退出演示继续手动拨。'}
-        </p>
-      )}
-
       {demo.active && pair !== null && (
         <div className="demo__orbit">
-          <div className="demo__orbit-head">
-            <span className="demo__orbit-title">
-              第 {pair.index + 1} 对 · {pair.a} 与 {pair.b} 的轨道
-            </span>
-            <span className="demo__orbit-meta">轨道长度 {pair.orbitSize}</span>
-          </div>
-          <OrbitTrack
+          <p className="demo__state">
+            第 {pair.index + 1} 对 · 第 {pair.leftIndex + 1} 位
+            {direction !== '' && (
+              <span className={`demo__state-dir is-${pair.direction}`}>{direction}</span>
+            )}
+          </p>
+          <OrbitRing
             pair={pair}
             n={analysis.n}
             d={analysis.d}
+            anchor={anchorDigit}
             current={digits[pair.leftIndex]}
-            limit={12}
-            showFacts={false}
+            width={560}
           />
         </div>
       )}

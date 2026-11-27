@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Analysis } from '../core/lock';
-import { OrbitTrack } from './OrbitTrack';
+import { OrbitRing } from './OrbitRing';
 
 const ROW_LIMIT = 24;
 
@@ -109,17 +109,31 @@ export function AnalysisSection({ analysis, digits, activeIndex, onSelect }: Ana
       {active !== null && (
         <div className="orbit-block">
           <div className="orbit-block__head">
-            <h3>
-              第 {active.index + 1} 对：{active.a} 与 {active.b} 在同一条轨道上吗？
-            </h3>
-            <span className="orbit-block__meta">轨道长度 {active.orbitSize}</span>
+            <h3>第 {active.index + 1} 对</h3>
+            <span className="orbit-block__meta">{active.orbitSize} 个数字</span>
           </div>
-          <OrbitTrack
-            pair={active}
-            n={analysis.n}
-            d={analysis.d}
-            current={digits[active.leftIndex]}
-          />
+          {active.reachable ? (
+            <div className="orbit-block__ring">
+              <OrbitRing
+                pair={active}
+                n={analysis.n}
+                d={analysis.d}
+                current={digits[active.leftIndex]}
+                width={640}
+              />
+            </div>
+          ) : (
+            <div className="orbit-block__split">
+              <OrbitRing pair={active} n={analysis.n} d={analysis.d} width={420} />
+              <OrbitRing
+                pair={active}
+                n={analysis.n}
+                d={analysis.d}
+                anchor={active.b}
+                width={420}
+              />
+            </div>
+          )}
         </div>
       )}
     </section>

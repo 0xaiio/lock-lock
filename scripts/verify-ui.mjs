@@ -89,16 +89,33 @@ const afterStep = await digits();
 const orbitText = await page.$eval('.demo__orbit', (node) =>
   (node.textContent ?? '').replace(/\s+/g, ' ').trim(),
 );
-const pendingText = await page.$eval('.demo__pending', (node) => (node.textContent ?? '').trim());
+const ringInfo = await page.evaluate(() => {
+  const ring = document.querySelector('.demo__orbit .ring');
+  return {
+    size: ring?.getAttribute('data-orbit-size') ?? null,
+    source: ring?.querySelector('.ring__node.is-source text')?.textContent ?? null,
+    target: ring?.querySelector('.ring__node.is-target text')?.textContent ?? null,
+    arcs: ring?.querySelectorAll('.ring__path').length ?? 0,
+    arrows: ring?.querySelectorAll('.ring__arrow').length ?? 0,
+  };
+});
 await page.screenshot({ path: resolve(shots, 'verify-4-step.png') });
 await clickText('button', '上一步');
 const afterStepBack = await digits();
 await clickText('button', '退出演示');
 await new Promise((resolveWait) => setTimeout(resolveWait, 120));
 
-// 5) 自动演示：切回自动模式并选 0.4 秒，中途和结束各截一张
+// 5) 自动演示：切回自动模式，把每步间隔改成 0.4 秒，中途和结束各截一张
 await clickText('.seg__btn', '自动演示');
-await clickText('button', '0.4 秒');
+const rateInput = await page.$('input[aria-label="每步间隔（秒）"]');
+await rateInput.click({ clickCount: 3 });
+await page.keyboard.down('Control');
+await page.keyboard.press('KeyA');
+await page.keyboard.up('Control');
+await rateInput.type('0.4');
+await page.keyboard.press('Tab');
+await new Promise((resolveWait) => setTimeout(resolveWait, 200));
+const rateValue = await rateInput.evaluate((node) => node.value);
 await clickText('button', '开始演示');
 await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
 const midDemo = await digits();
@@ -138,7 +155,8 @@ console.log(
       midDemo,
       afterStep,
       orbitText,
-      pendingText,
+      ringInfo,
+      rateValue,
       afterStepBack,
       loadedDigits,
       loadedAnswer,
