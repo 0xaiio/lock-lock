@@ -150,6 +150,40 @@ const loadedDigits = await digits();
 const loadedAnswer = await answer();
 await page.screenshot({ path: resolve(shots, 'verify-6-loaded.png') });
 
+// 8) 自定义程序：先回到题面样例（可解），再编译模板、跑当前串，并切到「我的程序」演示
+await clickText('button', '样例一');
+await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+const labReady = await page.evaluate(() => document.querySelector('.lab__status--ok') !== null);
+let labCompile = null;
+let labCompare = null;
+let customSource = null;
+if (labReady) {
+  await clickText('.lab .link-btn', '载入模板');
+  await clickText('.lab .btn', '编译');
+  await page.waitForFunction(
+    () => document.querySelector('.lab__diag')?.textContent?.includes('编译通过') === true,
+    { timeout: 30000 },
+  );
+  labCompile = await page.$eval(
+    '.lab__diag',
+    (node) => node.textContent?.trim().slice(0, 60) ?? '',
+  );
+  await clickText('.lab__actions .btn', '用当前串跑');
+  await page.waitForFunction(() => document.querySelector('.lab__summary') !== null, {
+    timeout: 30000,
+  });
+  labCompare = await page.evaluate(() => ({
+    badge: document.querySelector('.lab__badge')?.textContent?.trim() ?? null,
+    steps: document.querySelectorAll('.lab__steps tbody tr').length,
+  }));
+  await page.screenshot({ path: resolve(shots, 'verify-7-lab.png') });
+  await clickText('.lab__compare-actions .btn', '用我的路径演示');
+  await new Promise((resolveWait) => setTimeout(resolveWait, 300));
+  customSource = await page.evaluate(
+    () => document.querySelector('.demo__switch-state')?.textContent?.trim() ?? null,
+  );
+}
+
 console.log(
   JSON.stringify(
     {
@@ -169,6 +203,10 @@ console.log(
       finalDigits,
       finalAnswer,
       verdict,
+      labReady,
+      labCompile,
+      labCompare,
+      customSource,
       consoleErrors: errors,
     },
     null,

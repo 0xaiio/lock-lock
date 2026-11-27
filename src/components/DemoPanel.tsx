@@ -6,6 +6,9 @@ import { OrbitRing } from './OrbitRing';
 /** 演示模式开着时，由谁推进游标：标准程序自己走，还是你点一下它走一步。 */
 export type DemoMode = 'auto' | 'manual';
 
+/** 脚本从哪来：标准解法，还是你自己程序跑出来的轨迹。 */
+export type DemoSource = 'standard' | 'custom';
+
 interface DemoPanelProps {
   readonly demo: DemoController;
   readonly analysis: Analysis;
@@ -15,6 +18,11 @@ interface DemoPanelProps {
   readonly onToggle: (on: boolean) => void;
   readonly mode: DemoMode;
   readonly onModeChange: (mode: DemoMode) => void;
+  /** 驱动来源：标准程序 / 我的程序。 */
+  readonly source: DemoSource;
+  readonly onSourceChange: (source: DemoSource) => void;
+  /** 自定义程序是否已经产出了可回放的轨迹。 */
+  readonly customReady: boolean;
   /** 演示模式下聚焦的那一对：还没开播时是第一对没对齐的，开播后跟着游标走。 */
   readonly pair: PairAnalysis | null;
   readonly onStart: () => void;
@@ -24,6 +32,11 @@ interface DemoPanelProps {
 const HINT: Record<DemoMode, string> = {
   auto: '标准程序按你设定的间隔，一格格把左边拨到右边。',
   manual: '标准程序只在你点的时候拨一下，「上一步」可以退回去。',
+};
+
+const CUSTOM_HINT: Record<DemoMode, string> = {
+  auto: '按你程序给出的轨迹，一步步把左边拨到右边。',
+  manual: '按你程序的轨迹走，点一下才拨一下，「上一步」可以退回去。',
 };
 
 const OFF_HINT =
@@ -45,6 +58,9 @@ export function DemoPanel({
   onToggle,
   mode,
   onModeChange,
+  source,
+  onSourceChange,
+  customReady,
   pair,
   onStart,
   onNext,
@@ -122,14 +138,45 @@ export function DemoPanel({
             <span className="switch__knob" />
           </button>
           <span className={`demo__switch-state${on ? ' is-on' : ''}`}>
-            {on ? '开 · 标准程序驱动' : '关 · 自主拨动'}
+            {!on
+              ? '关 · 自主拨动'
+              : source === 'custom'
+                ? '开 · 我的程序驱动'
+                : '开 · 标准程序驱动'}
           </span>
         </div>
-        <p className="demo__mode-hint">{on ? HINT[mode] : OFF_HINT}</p>
+        <p className="demo__mode-hint">
+          {!on ? OFF_HINT : source === 'custom' ? CUSTOM_HINT[mode] : HINT[mode]}
+        </p>
       </div>
 
       {on && (
         <div className="demo__bar">
+          <span className="demo__seg-label">来源</span>
+          <div className="seg" role="group" aria-label="驱动来源">
+            <button
+              type="button"
+              className={`seg__btn${source === 'standard' ? ' is-active' : ''}`}
+              aria-pressed={source === 'standard'}
+              onClick={() => onSourceChange('standard')}
+            >
+              标准程序
+            </button>
+            <button
+              type="button"
+              className={`seg__btn${source === 'custom' ? ' is-active' : ''}`}
+              aria-pressed={source === 'custom'}
+              disabled={!customReady}
+              title={
+                customReady ? '按你自己程序的轨迹演示' : '先在下面的「自定义程序」里编译并跑一遍'
+              }
+              onClick={() => onSourceChange('custom')}
+            >
+              我的程序
+            </button>
+          </div>
+
+          <span className="demo__seg-label">推进</span>
           <div className="seg" role="group" aria-label="推进方式">
             <button
               type="button"

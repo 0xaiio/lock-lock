@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 
 function drumValues(container: HTMLElement): string[] {
@@ -43,8 +43,26 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   resetHash();
 });
+
+/** jsdom 里没有编译服务，需要哪条路由就自己造一条。 */
+function stubLab(replies: { health?: unknown; compile?: unknown; run?: unknown }): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes('/compile')
+        ? replies.compile
+        : url.includes('/run')
+          ? replies.run
+          : replies.health;
+      if (body === undefined) return { ok: false, json: async () => ({}) };
+      return { ok: true, json: async () => body };
+    }),
+  );
+}
 
 describe('App 首屏', () => {
   it('渲染题面样例：五位盘、标准答案 3', () => {
@@ -367,5 +385,95 @@ describe('载入初始状态', () => {
     fireEvent.change(box, { target: { value: '5 8 3\n1 2' } });
     expect(within(loadPanel()).getByText(/还差一点/)).toBeTruthy();
     expect(within(loadPanel()).queryByRole('button', { name: '应用到锁上' })).toBeNull();
+  });
+});
+
+describe('自定义程序', () => {
+  it('连不上编译服务时给提示，并且编译按钮不可点', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    );
+    render(<App />);
+    expect(await screen.findByText(/没连上本地编译服务/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: '编译' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '用当前串跑' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('编译通过后能跑当前串，并切到「我的程序」演示', async () => {
+    stubLab({
+      health: {
+        ok: true,
+        compiler: 'g++ 16.2.0',
+        maxSourceKb: 200,
+        compileTimeoutMs: 20_000,
+        runTimeoutMs: 5_000,
+      },
+      compile: {
+        ok: true,
+        programId: 'p1',
+        compiler: 'g++ 16.2.0',
+        diagnostics: '编译通过：my.cpp',
+        ms: 400,
+      },
+      run: {
+        ok: true,
+        stdout: '3\n0 1\n1 1\n1 1\n',
+        stderr: '',
+        ms: 30,
+        exitCode: 0,
+        error: null,
+      },
+    });
+
+    render(<App />);
+    expect(await screen.findByText(/本地编译服务已就绪/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '载入模板' }));
+    const code = screen.getByRole('textbox', { name: '程序源码' }) as HTMLTextAreaElement;
+    expect(code.value).toContain('int main');
+
+    fireEvent.click(screen.getByRole('button', { name: '编译' }));
+    expect(await screen.findByText('编译通过：my.cpp')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '用当前串跑' }));
+    expect(await screen.findByText('过程一致')).toBeTruthy();
+    expect(screen.getByText(/和标准解法逐步一致/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '用我的路径演示' }));
+    await waitFor(() => {
+      expect(screen.getByText('开 · 我的程序驱动')).toBeTruthy();
+    });
+    const custom = screen.getByRole('button', { name: '我的程序' });
+    expect(custom.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('编译失败时不放出运行按钮，并把编译器的话原样显示', async () => {
+    stubLab({
+      health: {
+        ok: true,
+        compiler: 'g++ 16.2.0',
+        maxSourceKb: 200,
+        compileTimeoutMs: 20_000,
+        runTimeoutMs: 5_000,
+      },
+      compile: {
+        ok: false,
+        programId: null,
+        compiler: 'g++ 16.2.0',
+        diagnostics: "error: 'x' was not declared in this scope",
+        ms: 120,
+      },
+    });
+
+    render(<App />);
+    await screen.findByText(/本地编译服务已就绪/);
+    fireEvent.click(screen.getByRole('button', { name: '编译' }));
+    expect(await screen.findByText(/was not declared in this scope/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: '用当前串跑' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 });

@@ -42,10 +42,12 @@ export interface DemoController {
   readonly batch: number;
   readonly setRateMs: (value: number) => void;
   readonly start: (analysis: Analysis, auto?: boolean) => void;
+  /** 用一份外部脚本（例如自定义程序的轨迹）开播，形状与标准脚本一致。 */
+  readonly startWithPlan: (plan: DemoAction[], auto?: boolean) => void;
   readonly stop: () => void;
   readonly play: () => void;
   readonly pause: () => void;
-  readonly next: (analysis: Analysis) => void;
+  readonly next: (analysis: Analysis, override?: DemoAction[] | null) => void;
   readonly prev: () => void;
 }
 
@@ -90,11 +92,16 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
     return null;
   }, [cursor, plan]);
 
-  const start = useCallback((analysis: Analysis, shouldPlay = true) => {
-    setPlan(buildDemoPlan(analysis));
+  const startWithPlan = useCallback((nextPlan: DemoAction[], shouldPlay = true) => {
+    setPlan(nextPlan);
     setCursor(0);
     setAuto(shouldPlay);
   }, []);
+
+  const start = useCallback(
+    (analysis: Analysis, shouldPlay = true) => startWithPlan(buildDemoPlan(analysis), shouldPlay),
+    [startWithPlan],
+  );
 
   const stop = useCallback(() => {
     setPlan(null);
@@ -107,9 +114,9 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
 
   /** 手动向前一步：跳过旁白，只拨一下。没有脚本时从零开始。 */
   const next = useCallback(
-    (analysis: Analysis) => {
+    (analysis: Analysis, override?: DemoAction[] | null) => {
       setAuto(false);
-      const source = plan ?? buildDemoPlan(analysis);
+      const source = plan ?? override ?? buildDemoPlan(analysis);
       const index = nextOpIndex(source, plan === null ? 0 : cursor);
       const action = index >= 0 ? source[index] : undefined;
       if (action !== undefined && action.kind === 'op') {
@@ -189,6 +196,7 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
     batch,
     setRateMs,
     start,
+    startWithPlan,
     stop,
     play,
     pause,

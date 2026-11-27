@@ -1,11 +1,11 @@
-﻿{
+{
   "name": "coded-lock-lab",
   "version": "1.0.0",
   "description": "一把滚轮密码锁的可视化解题台",
   "scripts": {
     "test": "vitest run",
     "dev": "vite",
-    "build": "tsc --noEmit \u0026\u0026 vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -23,6 +23,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

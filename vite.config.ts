@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { programLab } from './server/programLab';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), programLab()],
   base: './',
   build: {
     target: 'es2022',

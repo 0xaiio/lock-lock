@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnalysisSection } from './components/AnalysisSection';
-import { DemoPanel, type DemoMode } from './components/DemoPanel';
+import { DemoPanel, type DemoMode, type DemoSource } from './components/DemoPanel';
 import { Explainer } from './components/Explainer';
 import { JudgeLab } from './components/JudgeLab';
 import { LoadPanel } from './components/LoadPanel';
+import { ProgramPanel } from './components/ProgramPanel';
 import { LockView } from './components/LockView';
 import { SpecPanel } from './components/SpecPanel';
 import { analyze, formatAnswer, randomDigits } from './core/lock';
 import { parseLockInput, type ParsedInput } from './core/testset';
 import { SAMPLE_CASES } from './data/samples';
 import { useDemo } from './hooks/useDemo';
+import { useProgramLab } from './hooks/useProgramLab';
+import { buildTracePlan, type TraceOp } from './core/program';
 import { initialLockState, lockReducer } from './state/lockState';
 import { CONFIG_LIMITS, clampInt, type LockConfig } from './types';
 
@@ -59,6 +62,10 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [demoOn, setDemoOn] = useState(true);
   const [demoMode, setDemoMode] = useState<DemoMode>('auto');
+  const [demoSource, setDemoSource] = useState<DemoSource>('standard');
+  // 自定义程序产出的轨迹。带上当时的输入，输入一变轨迹就作废，避免拿错数据演示。
+  const [customTrace, setCustomTrace] = useState<{ input: string; ops: TraceOp[] } | null>(null);
+  const lab = useProgramLab();
 
   const analysis = useMemo(
     () => analyze(lock.digits, config.n, config.d),
@@ -66,6 +73,20 @@ export default function App() {
   );
   const demo = useDemo({ n: config.n, d: config.d, dispatch });
   const stopDemo = demo.stop;
+
+  // 题面格式的输入串：自定义程序原样吃这个，和官方用例一个形状。
+  const inputText = useMemo(
+    () => `${config.w} ${config.n} ${config.d}\n${lock.digits.join(' ')}\n`,
+    [config, lock.digits],
+  );
+  const customOps =
+    customTrace !== null && customTrace.input === inputText ? customTrace.ops : null;
+  // 轨迹一旦和当前密码对不上就退回标准程序，不去改状态：来源是按轨迹算出来的。
+  const effectiveSource: DemoSource = customOps === null ? 'standard' : demoSource;
+  const customPlan = useMemo(
+    () => (customOps === null ? null : buildTracePlan(customOps, analysis)),
+    [analysis, customOps],
+  );
 
   // 关掉演示模式就把脚本丢掉：锁回到用户手里，轨道与进度一起收起。
   const toggleDemo = useCallback(
@@ -175,11 +196,28 @@ export default function App() {
     [loadParsed],
   );
 
-  const startDemo = useCallback(
-    () => demo.start(analysis, demoMode === 'auto'),
-    [analysis, demo, demoMode],
+  const startDemo = useCallback(() => {
+    if (effectiveSource === 'custom' && customPlan !== null) {
+      demo.startWithPlan(customPlan, demoMode === 'auto');
+      return;
+    }
+    demo.start(analysis, demoMode === 'auto');
+  }, [analysis, customPlan, demo, demoMode, effectiveSource]);
+  const nextDemoStep = useCallback(
+    () => demo.next(analysis, customPlan),
+    [analysis, customPlan, demo],
   );
-  const nextDemoStep = useCallback(() => demo.next(analysis), [analysis, demo]);
+
+  // 自定义程序跑出了轨迹：切到「我的程序」并把演示打开，但先不自己动。
+  const useProgramOps = useCallback(
+    (ops: readonly TraceOp[]) => {
+      stopDemo();
+      setCustomTrace({ input: inputText, ops: [...ops] });
+      setDemoSource('custom');
+      setDemoOn(true);
+    },
+    [inputText, stopDemo],
+  );
 
   const randomize = useCallback(() => {
     const { w, n } = latest.current.config;
@@ -296,6 +334,9 @@ export default function App() {
             mode={demoMode}
             onModeChange={setDemoMode}
             pair={demoFocusPair}
+            source={effectiveSource}
+            onSourceChange={setDemoSource}
+            customReady={customOps !== null}
             onStart={startDemo}
             onNext={nextDemoStep}
           />
@@ -383,6 +424,16 @@ export default function App() {
       <Explainer analysis={analysis} pair={activePair} />
 
       <JudgeLab onLoad={loadParsed} />
+
+      <ProgramPanel
+        lab={lab}
+        inputText={inputText}
+        expected={answer}
+        digits={lock.digits}
+        n={config.n}
+        d={config.d}
+        onUseOps={useProgramOps}
+      />
 
       <footer className="footer">
         <p>

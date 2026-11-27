@@ -4,7 +4,7 @@
 
 - 演示地址（本地）：`npm run dev` 后打开 http://localhost:5173/
 - 技术栈：React 19 + TypeScript + Vite + Vitest，无 UI 框架、无样式库
-- 测试：70 个单元 / 组件测试，含官方 22 个用例回放；另有一个真实浏览器交互脚本
+- 测试：94 个单元 / 组件测试，含官方 22 个用例回放；另有一个真实浏览器交互脚本
 
 ## 它解决什么问题
 
@@ -41,6 +41,7 @@ npm run verify:ui  # 用本机 Edge 跑一遍真实交互并截图到 .shots/
 - **看懂为什么**：逐对拆解表列出每一对的向前/向后/采用/累计；卡片里的同一个环形组件画出这一条轨道以及「从 a 往前 k 次到 b」的路径，不可达时左右两条轨道并排画出，一眼看出两边永远碰不到。
 - **载入任意初始状态**：题面自带的 22 个用例（2 个公开 + 20 个隐藏）可以直接装到锁上；也可以拖入一个 `.in` 文件，或者把判题格式的输入粘贴进文本框，解析后先预览规格与标准答案，再应用到锁上。
 - **方向一眼可见**：数字盘上方标着 `↑ 向前 +D`、下方标着 `↓ 向后 −D`，拖动或点按时盘面上浮出一个 `+D / −D` 角标，拨完立刻知道刚才动了哪边、动了多少。
+- **可以接自己的解法**：把 C++ 源码贴进「自定义程序」区块（或选一个 `.cpp`），先编译 —— 编译不过直接拒绝，页面上的运行按钮全程禁用；编译通过后能跑单个输入、跑官方 22 例、跑 20 组随机数据，并分两层和标准程序比：先比答案，再比每一步的路径（过程一致 / 同样代价路径不同 / 绕远了 / 轨迹不成立 / 只对比了答案 / 答案不同）。比完还能让锁按**你程序的轨迹**演示。这一步需要本机的 `g++` 或 `clang++`，由 `npm run dev` 起的中间件调用。
 - **判题台**：内置题目自带的 22 个用例（public + hidden），逐条显示 `W / N / D`、期望、实际与结果，隐藏用例的规模一眼可见；也可以把整个 `testsets` 文件夹选进来，按文件名自动把 `.in` 与 `.out` 配对判定；右侧还能粘贴任意输入立刻求解。
 - **装回锁上**：判题台里任意一条用例都能一键装到上面的锁，用同一组数字继续手动拨。
 - **链接就是状态**：`W / N / D` 和当前密码会同步写进地址栏的 `#w=5&n=8&d=3&digits=1.2.8.8.4`，刷新不丢、复制给别人就能打开同一把锁。
@@ -55,16 +56,20 @@ npm run verify:ui  # 用本机 Edge 跑一遍真实交互并截图到 .shots/
 │  │  ├─ demo.ts            # 把标准解法展开成可播放的动作序列
 │  │  ├─ testset.ts         # 解析题面输入、按文件名配对用例
 │  │  ├─ judge.ts           # 逐条判定
+│  │  ├─ program.ts         # 自定义程序的输出协议、轨迹重放、两层对比
 │  │  └─ __fixtures__/      # 官方 22 个用例（由脚本生成）
 │  ├─ state/lockState.ts    # 数字盘状态机：拨动、撤销、装载、日志
 │  ├─ hooks/useDemo.ts      # 演示播放器
-│  ├─ components/           # LockView / DemoPanel / OrbitTrack / LoadPanel / SpecPanel / AnalysisSection / Explainer / JudgeLab
+│  ├─ hooks/useProgramLab.ts # 编译 / 运行 / 对比的客户端状态
+│  ├─ components/           # LockView / DemoPanel / OrbitRing / LoadPanel / ProgramPanel / SpecPanel / AnalysisSection / Explainer / JudgeLab
 │  ├─ styles/app.css        # 设计令牌 + 版式
 │  └─ App.tsx
+├─ server/programLab.ts     # 本机 Vite 中间件：编译并运行你的 C++ 程序
+├─ samples/program-template.cpp  # 可载入的完整解 + 轨迹输出示例
 ├─ scripts/
 │  ├─ gen-fixtures.mjs      # 从 testsets 重新生成官方用例
 │  └─ verify-ui.mjs         # 真实浏览器交互自查
-├─ docs/                    # 题目与解法、架构、测试说明
+├─ docs/                    # 题目与解法、架构、测试说明、自定义程序
 └─ public/favicon.svg
 ```
 
@@ -85,6 +90,7 @@ npm run verify:ui  # 用本机 Edge 跑一遍真实交互并截图到 .shots/
 - [docs/01-题目与解法.md](docs/01-题目与解法.md) —— 题意重述、环与轨道的建模、代价公式与正确性
 - [docs/02-架构与交互.md](docs/02-架构与交互.md) —— 模块边界、状态机、拖拽模型、演示播放器、可访问性
 - [docs/03-测试与验收.md](docs/03-测试与验收.md) —— 测试分层、官方用例回放、浏览器自查、手工验收清单
+- [docs/04-自定义程序.md](docs/04-自定义程序.md) —— 输出协议、两层对比、按你的轨迹演示、安全边界
 
 ## 已知边界
 
