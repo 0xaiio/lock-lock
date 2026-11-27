@@ -66,7 +66,36 @@ for (let i = 0; i < 2; i += 1) {
 }
 const afterUndo = await digits();
 
-// 4) 自动演示，中途和结束各截一张
+// 4) 单步演示：开始 -> 暂停 -> 下一步 / 上一步
+async function clickText(selector, text) {
+  const handles = await page.$$(selector);
+  for (const handle of handles) {
+    const content = await handle.evaluate((node) => node.textContent?.trim() ?? '');
+    if (content === text) {
+      await handle.click();
+      return;
+    }
+  }
+  throw new Error(`找不到按钮：${text}`);
+}
+
+await clickText('button', '自动演示解法');
+await new Promise((resolveWait) => setTimeout(resolveWait, 260));
+await clickText('button', '暂停');
+await clickText('button', '下一步 →');
+await new Promise((resolveWait) => setTimeout(resolveWait, 220));
+const afterStep = await digits();
+const orbitText = await page.$eval('.demo__orbit', (node) =>
+  (node.textContent ?? '').replace(/\s+/g, ' ').trim(),
+);
+const pendingText = await page.$eval('.demo__pending', (node) => (node.textContent ?? '').trim());
+await page.screenshot({ path: resolve(shots, 'verify-4-step.png') });
+await clickText('button', '← 上一步');
+const afterStepBack = await digits();
+await clickText('button', '退出演示');
+await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+
+// 5) 自动演示，中途和结束各截一张
 await page.click('.btn--primary');
 await new Promise((resolveWait) => setTimeout(resolveWait, 1400));
 const midDemo = await digits();
@@ -79,8 +108,22 @@ const finalAnswer = await answer();
 const verdict = await page.$eval('.lock__verdict', (node) => node.textContent?.trim());
 await page.screenshot({ path: resolve(shots, 'verify-3-open.png') });
 
-// 5) 判题台与整页
-await page.screenshot({ path: resolve(shots, 'verify-4-full.png'), fullPage: true });
+// 6) 整页
+await page.screenshot({ path: resolve(shots, 'verify-5-full.png'), fullPage: true });
+
+// 7) 粘贴输入载入
+await clickText('.seg__btn', '粘贴输入');
+await page.click('.load__textarea');
+await page.keyboard.down('Control');
+await page.keyboard.press('KeyA');
+await page.keyboard.up('Control');
+await page.keyboard.type('2 4 2\n1 4', { delay: 5 });
+await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+await clickText('button', '应用到锁上');
+await new Promise((resolveWait) => setTimeout(resolveWait, 250));
+const loadedDigits = await digits();
+const loadedAnswer = await answer();
+await page.screenshot({ path: resolve(shots, 'verify-6-loaded.png') });
 
 console.log(
   JSON.stringify(
@@ -90,6 +133,12 @@ console.log(
       afterClick,
       afterUndo,
       midDemo,
+      afterStep,
+      orbitText,
+      pendingText,
+      afterStepBack,
+      loadedDigits,
+      loadedAnswer,
       finalDigits,
       finalAnswer,
       verdict,

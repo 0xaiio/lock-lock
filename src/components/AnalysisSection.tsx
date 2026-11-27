@@ -1,123 +1,17 @@
-import { useMemo, useState } from 'react';
-import { orbitOf, type Analysis, type PairAnalysis } from '../core/lock';
+import { useState } from 'react';
+import type { Analysis } from '../core/lock';
+import { OrbitTrack } from './OrbitTrack';
 
 const ROW_LIMIT = 24;
 
-function OrbitRows({
-  pair,
-  n,
-  d,
-}: {
-  readonly pair: PairAnalysis;
-  readonly n: number;
-  readonly d: number;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const leftOrbit = useMemo(() => orbitOf(pair.a, n, d, 200), [pair.a, n, d]);
-  const rightOrbit = useMemo(() => orbitOf(pair.b, n, d, 200), [pair.b, n, d]);
-
-  if (!pair.reachable) {
-    return (
-      <div className="orbit orbit--split">
-        <div className="orbit__side">
-          <span className="orbit__side-label">{pair.a} 的轨道</span>
-          <div className="orbit__row">
-            {leftOrbit.slice(0, 12).map((value, index) => (
-              <span key={`${value}-${index}`} className="orbit__cell">
-                {value}
-              </span>
-            ))}
-            {leftOrbit.length > 12 && <span className="orbit__more">共 {leftOrbit.length} 个</span>}
-          </div>
-        </div>
-        <div className="orbit__side">
-          <span className="orbit__side-label">{pair.b} 的轨道</span>
-          <div className="orbit__row">
-            {rightOrbit.slice(0, 12).map((value, index) => (
-              <span key={`${value}-${index}`} className="orbit__cell">
-                {value}
-              </span>
-            ))}
-            {rightOrbit.length > 12 && (
-              <span className="orbit__more">共 {rightOrbit.length} 个</span>
-            )}
-          </div>
-        </div>
-        <p className="orbit__note orbit__note--alert">
-          两条轨道互不相交。从 {pair.a} 出发，拨任意多次都只会回到这条轨道上的数字，永远拨不到{' '}
-          {pair.b}。
-        </p>
-      </div>
-    );
-  }
-
-  const orbit = leftOrbit;
-  const steps = pair.forward;
-  const limit = expanded ? orbit.length : 18;
-  const visible = orbit.slice(0, limit);
-  const targetVisible = steps < limit;
-
-  return (
-    <div className="orbit">
-      <div className="orbit__row">
-        {visible.map((value, index) => (
-          <span key={`${value}-${index}`} className="orbit__cell-wrap">
-            <span
-              className={`orbit__cell${index === 0 ? ' is-start' : ''}${
-                index === steps ? ' is-target' : ''
-              }`}
-            >
-              {value}
-            </span>
-            {index < visible.length - 1 && (
-              <span className="orbit__arrow" aria-hidden>
-                →
-              </span>
-            )}
-          </span>
-        ))}
-        {orbit.length > limit && (
-          <button
-            type="button"
-            className="orbit__more orbit__more--button"
-            onClick={() => setExpanded(true)}
-          >
-            还有 {orbit.length - limit} 个，展开
-          </button>
-        )}
-      </div>
-      <div className="orbit__facts">
-        <span>
-          从 {pair.a} 向前拨 <strong>{steps}</strong> 次到 {pair.b}
-        </span>
-        <span>
-          向后拨 <strong>{pair.orbitSize - steps}</strong> 次
-        </span>
-        <span className="orbit__pick">
-          取小者：<strong>{pair.cost}</strong> 次
-        </span>
-        {!targetVisible && <span className="orbit__hint">目标在展开后可见</span>}
-      </div>
-      {orbit.length > 18 && expanded && (
-        <button
-          type="button"
-          className="orbit__more orbit__more--button"
-          onClick={() => setExpanded(false)}
-        >
-          收起
-        </button>
-      )}
-    </div>
-  );
-}
-
 interface AnalysisSectionProps {
   readonly analysis: Analysis;
+  readonly digits: readonly number[];
   readonly activeIndex: number;
   readonly onSelect: (index: number) => void;
 }
 
-export function AnalysisSection({ analysis, activeIndex, onSelect }: AnalysisSectionProps) {
+export function AnalysisSection({ analysis, digits, activeIndex, onSelect }: AnalysisSectionProps) {
   const [showAll, setShowAll] = useState(false);
   const pairs = analysis.pairs;
   const active = pairs[activeIndex] ?? pairs[0] ?? null;
@@ -220,7 +114,12 @@ export function AnalysisSection({ analysis, activeIndex, onSelect }: AnalysisSec
             </h3>
             <span className="orbit-block__meta">轨道长度 {active.orbitSize}</span>
           </div>
-          <OrbitRows pair={active} n={analysis.n} d={analysis.d} />
+          <OrbitTrack
+            pair={active}
+            n={analysis.n}
+            d={analysis.d}
+            current={digits[active.leftIndex]}
+          />
         </div>
       )}
     </section>

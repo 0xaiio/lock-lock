@@ -1,22 +1,62 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnalysisSection } from './components/AnalysisSection';
+import { DemoPanel } from './components/DemoPanel';
 import { Explainer } from './components/Explainer';
 import { JudgeLab } from './components/JudgeLab';
+import { LoadPanel } from './components/LoadPanel';
 import { LockView } from './components/LockView';
 import { SpecPanel } from './components/SpecPanel';
 import { analyze, formatAnswer, randomDigits } from './core/lock';
-import { parseLockInput } from './core/testset';
+import { parseLockInput, type ParsedInput } from './core/testset';
 import { SAMPLE_CASES } from './data/samples';
 import { useDemo } from './hooks/useDemo';
 import { initialLockState, lockReducer } from './state/lockState';
 import { CONFIG_LIMITS, clampInt, type LockConfig } from './types';
 
 const INITIAL_CONFIG: LockConfig = { w: 5, n: 8, d: 3 };
+const INITIAL_DIGITS = [1, 2, 8, 8, 4];
+
+interface SharedState {
+  readonly config: LockConfig;
+  readonly digits: number[];
+}
+
+/** 从 #w=5&n=8&d=3&digits=1.2.8.8.4 恢复状态，方便把某一题直接发给别人。 */
+function readSharedState(): SharedState | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#/, '');
+  if (raw.length === 0) return null;
+  const params = new URLSearchParams(raw);
+  const w = Number.parseInt(params.get('w') ?? '', 10);
+  const n = Number.parseInt(params.get('n') ?? '', 10);
+  const d = Number.parseInt(params.get('d') ?? '', 10);
+  if (![w, n, d].every((value) => Number.isFinite(value) && value > 0)) return null;
+  const digits = (params.get('digits') ?? '')
+    .split('.')
+    .filter((token) => token.length > 0)
+    .map((token) => Number.parseInt(token, 10));
+  if (digits.length !== w) return null;
+  if (digits.some((digit) => !Number.isFinite(digit) || digit < 1 || digit > n)) return null;
+  return {
+    config: {
+      w: clampInt(w, CONFIG_LIMITS.w.min, CONFIG_LIMITS.w.max, INITIAL_CONFIG.w),
+      n: clampInt(n, CONFIG_LIMITS.n.min, CONFIG_LIMITS.n.max, INITIAL_CONFIG.n),
+      d: clampInt(d, CONFIG_LIMITS.d.min, CONFIG_LIMITS.d.max, INITIAL_CONFIG.d),
+    },
+    digits,
+  };
+}
 
 export default function App() {
-  const [config, setConfig] = useState<LockConfig>(INITIAL_CONFIG);
-  const [lock, dispatch] = useReducer(lockReducer, initialLockState([1, 2, 8, 8, 4]));
+  const [initial] = useState<SharedState | null>(readSharedState);
+
+  const [config, setConfig] = useState<LockConfig>(initial?.config ?? INITIAL_CONFIG);
+  const [lock, dispatch] = useReducer(
+    lockReducer,
+    initialLockState(initial?.digits ?? INITIAL_DIGITS),
+  );
   const [pairedIndex, setPairedIndex] = useState(0);
+  const [copied, setCopied] = useState(false);
 
   const analysis = useMemo(
     () => analyze(lock.digits, config.n, config.d),
@@ -30,6 +70,17 @@ export default function App() {
   const latest = useRef({ config, digits: lock.digits });
   useEffect(() => {
     latest.current = { config, digits: lock.digits };
+  }, [config, lock.digits]);
+
+  // 地址栏同步：刷新或把链接发给别人时都能回到同一把锁。
+  useEffect(() => {
+    const params = new URLSearchParams();
+    params.set('w', String(config.w));
+    params.set('n', String(config.n));
+    params.set('d', String(config.d));
+    params.set('digits', lock.digits.join('.'));
+    const next = `#${params.toString()}`;
+    if (window.location.hash !== next) window.history.replaceState(null, '', next);
   }, [config, lock.digits]);
 
   const activePair = analysis.pairs[pairedIndex] ?? analysis.pairs[0] ?? null;
@@ -67,6 +118,13 @@ export default function App() {
     [stopDemo],
   );
 
+  const loadParsed = useCallback(
+    (input: ParsedInput) => {
+      loadConfig({ w: input.w, n: input.n, d: input.d }, input.digits);
+    },
+    [loadConfig],
+  );
+
   const operate = useCallback(
     (index: number, delta: 1 | -1) => {
       stopDemo();
@@ -91,20 +149,41 @@ export default function App() {
       if (sample === undefined) return;
       const parsed = parseLockInput(sample.input);
       if (parsed === null) return;
-      loadConfig({ w: parsed.w, n: parsed.n, d: parsed.d }, parsed.digits);
+      loadParsed(parsed);
     },
-    [loadConfig],
+    [loadParsed],
   );
+
+  const startDemo = useCallback(() => demo.start(analysis), [analysis, demo]);
+  const nextDemoStep = useCallback(() => demo.next(analysis), [analysis, demo]);
 
   const randomize = useCallback(() => {
     const { w, n } = latest.current.config;
+    stopDemo();
     dispatch({ type: 'load', digits: randomDigits(w, n), w, n });
-  }, []);
+  }, [stopDemo]);
 
   const resetDigits = useCallback(() => {
     const { w, n } = latest.current.config;
+    stopDemo();
     dispatch({ type: 'load', digits: Array.from({ length: w }, () => 1), w, n });
+  }, [stopDemo]);
+
+  const copyLink = useCallback(() => {
+    const url = window.location.href;
+    const finish = () => setCopied(true);
+    if (navigator.clipboard?.writeText !== undefined) {
+      void navigator.clipboard.writeText(url).then(finish, finish);
+    } else {
+      finish();
+    }
   }, []);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   const answer = formatAnswer(analysis);
   const impossible = analysis.impossible;
@@ -125,6 +204,9 @@ export default function App() {
         <div className="masthead__meta">
           <span className="tag">题目 000001</span>
           <span className="tag tag--quiet">密码锁 / 对称打乱</span>
+          <button type="button" className="link-btn masthead__copy" onClick={copyLink}>
+            {copied ? '链接已复制' : '复制当前状态链接'}
+          </button>
         </div>
         <h1>密码锁</h1>
         <p className="masthead__lede">
@@ -142,6 +224,7 @@ export default function App() {
           <LockView
             digits={lock.digits}
             n={config.n}
+            d={config.d}
             open={analysis.palindrome}
             activePair={activePair}
             blockedPair={analysis.blockedPair}
@@ -152,40 +235,41 @@ export default function App() {
           <div className="bench__controls">
             <button
               type="button"
-              className="btn btn--primary"
-              onClick={() => (demo.playing ? demo.stop() : demo.start(analysis))}
-            >
-              {demo.playing ? '停止演示' : '自动演示解法'}
-            </button>
-            <button
-              type="button"
               className="btn"
               onClick={() => dispatch({ type: 'undo' })}
-              disabled={lock.log.length === 0}
+              disabled={lock.log.length === 0 || demo.active}
+              title={demo.active ? '演示中用「上一步」回退' : undefined}
             >
               撤销一步
             </button>
-            <span className="bench__hint">
-              拖动数字盘，或点击盘的上 / 下半边；也可以聚焦后按方向键。一次拖动 = 一次拨动。
-            </span>
-          </div>
-
-          <div className="bench__demo" aria-live="polite">
-            <p className={`bench__caption${demo.playing ? ' is-live' : ''}`}>
-              {demo.caption || '按「自动演示解法」，标准程序会一对一对地把左边拨到右边。'}
-            </p>
-            <div className="demo-meter">
-              <div className="demo-meter__track">
-                <div
-                  className="demo-meter__fill"
-                  style={{ width: `${Math.round(demo.progress * 100)}%` }}
-                />
-              </div>
-              <span className="demo-meter__label">
-                {demo.opsTotal > 0 ? `${demo.opsDone} / ${demo.opsTotal} 次拨动` : '待演示'}
+            <div className="dirkey" aria-label="拨动方向说明">
+              <span className="dirkey__item dirkey__item--fwd">
+                <span className="dirkey__arrow" aria-hidden>
+                  ↑
+                </span>
+                向前 <strong>+{config.d}</strong>
+              </span>
+              <span className="dirkey__item dirkey__item--back">
+                <span className="dirkey__arrow" aria-hidden>
+                  ↓
+                </span>
+                向后 <strong>−{config.d}</strong>
+              </span>
+              <span className="dirkey__note">
+                {demo.active
+                  ? '演示中：拨动任意数字盘会退出演示，改成手动拨'
+                  : '拖动数字盘 / 点上下半边 / 方向键，一次手势 = 一次拨动'}
               </span>
             </div>
           </div>
+
+          <DemoPanel
+            demo={demo}
+            analysis={analysis}
+            digits={lock.digits}
+            onStart={startDemo}
+            onNext={nextDemoStep}
+          />
 
           {lock.log.length > 0 ? (
             <ol className="log" aria-label="最近拨动">
@@ -258,15 +342,18 @@ export default function App() {
         </div>
       </section>
 
+      <LoadPanel onLoad={loadParsed} />
+
       <AnalysisSection
         analysis={analysis}
+        digits={lock.digits}
         activeIndex={activePair?.index ?? 0}
         onSelect={setPairedIndex}
       />
 
       <Explainer analysis={analysis} pair={activePair} />
 
-      <JudgeLab onLoad={(next) => loadConfig({ w: next.w, n: next.n, d: next.d }, next.digits)} />
+      <JudgeLab onLoad={loadParsed} />
 
       <footer className="footer">
         <p>

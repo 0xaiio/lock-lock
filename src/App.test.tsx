@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import App from './App';
 
@@ -24,9 +24,20 @@ async function advance(steps: number): Promise<void> {
   }
 }
 
+/** 页面会把锁的状态写进 location.hash，jsdom 里这个 location 是整个文件共享的，
+ * 不清掉会让上一个用例的 W/N/D 漏到下一个用例。 */
+function resetHash(): void {
+  window.history.replaceState(null, '', window.location.pathname);
+}
+
+beforeEach(() => {
+  resetHash();
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  resetHash();
 });
 
 describe('App 首屏', () => {
@@ -89,7 +100,8 @@ describe('自动演示', () => {
     await advance(20);
     expect(drumValues(container)).toEqual(['4', '8', '8', '8', '4']);
     expect(screen.getByText('左右对称 · 锁芯已开')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '自动演示解法' })).toBeTruthy();
+    // 演示结束后仍停在演示态，方便回看，但主按钮变成「重新演示」
+    expect(screen.getByRole('button', { name: '重新演示' })).toBeTruthy();
   });
 
   it('演示中可以随时停下', async () => {
@@ -99,7 +111,7 @@ describe('自动演示', () => {
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    fireEvent.click(screen.getByRole('button', { name: '停止演示' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     const snapshot = drumValues(container);
     await advance(20);
     expect(drumValues(container)).toEqual(snapshot);
@@ -130,5 +142,90 @@ describe('不可达与题面用例', () => {
       vi.advanceTimersByTime(600);
     });
     expect(container.querySelectorAll('.drum')).toHaveLength(8);
+  });
+});
+
+describe('演示单步', () => {
+  it('下一步只拨一次，并把这一对的轨道摆在旁边', () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+
+    // 还没拨之前，轨道显示的是即将处理的第 1 对
+    expect(container.querySelector('.demo__orbit')?.textContent).toContain('第 1 对');
+
+    fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
+    // 第 1 对是 1 ↔ 4，向前 1 次
+    expect(drumValues(container)).toEqual(['4', '2', '8', '8', '4']);
+
+    const orbit = container.querySelector('.demo__orbit');
+    expect(orbit).not.toBeNull();
+    // 第 1 对拨完，轨道跟着走到第 2 对（2 与 8）
+    expect(orbit?.textContent).toContain('第 2 对');
+    expect(orbit?.textContent).toContain('轨道长度 8');
+    expect(orbit?.querySelector('.orbit__cell.is-current')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '← 上一步' }));
+    expect(drumValues(container)).toEqual(['1', '2', '8', '8', '4']);
+  });
+
+  it('第一步之前「上一步」不可点', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const prev = screen.getByRole('button', { name: '← 上一步' }) as HTMLButtonElement;
+    expect(prev.disabled).toBe(true);
+  });
+
+  it('演示中拨动数字盘会接管，回到手动模式', () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.keyDown(container.querySelectorAll('.drum')[0]!, { key: 'ArrowUp' });
+    expect(screen.getByRole('button', { name: '自动演示解法' })).toBeTruthy();
+    expect(drumValues(container)[0]).toBe('4');
+  });
+
+  it('退出演示后回到手动模式，数字保留', () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
+    fireEvent.click(screen.getByRole('button', { name: '退出演示' }));
+    expect(screen.getByRole('button', { name: '自动演示解法' })).toBeTruthy();
+    expect(drumValues(container)).toEqual(['4', '2', '8', '8', '4']);
+  });
+});
+
+describe('载入初始状态', () => {
+  function loadPanel(): HTMLElement {
+    return screen.getByRole('region', { name: '载入初始状态' });
+  }
+
+  it('内置隐藏样例可以装到锁上', () => {
+    const { container } = render(<App />);
+    const rows = within(loadPanel()).getAllByRole('button', { name: '装到锁上' });
+    // 前两条是公开用例，第三条开始是隐藏用例 001（Impossible）
+    fireEvent.click(rows[2]!);
+    expect(container.querySelector('.io__code--answer')?.textContent).toBe('Impossible');
+    expect(within(loadPanel()).getByText(/已载入：/)).toBeTruthy();
+  });
+
+  it('粘贴输入后应用，锁的位数跟着变', () => {
+    const { container } = render(<App />);
+    fireEvent.click(within(loadPanel()).getByRole('tab', { name: '粘贴输入' }));
+    const box = within(loadPanel()).getByLabelText('粘贴输入');
+    fireEvent.change(box, { target: { value: '2 4 2\n1 4\n' } });
+    fireEvent.click(within(loadPanel()).getByRole('button', { name: '应用到锁上' }));
+    expect(container.querySelectorAll('.drum')).toHaveLength(2);
+    expect(container.querySelector('.io__code--answer')?.textContent).toBe('Impossible');
+  });
+
+  it('输入不完整时给出提示而不是崩掉', () => {
+    render(<App />);
+    fireEvent.click(within(loadPanel()).getByRole('tab', { name: '粘贴输入' }));
+    const box = within(loadPanel()).getByLabelText('粘贴输入');
+    fireEvent.change(box, { target: { value: '5 8 3\n1 2' } });
+    expect(within(loadPanel()).getByText(/还差一点/)).toBeTruthy();
+    expect(within(loadPanel()).queryByRole('button', { name: '应用到锁上' })).toBeNull();
   });
 });

@@ -11,12 +11,13 @@ interface DrumProps {
   readonly turn: { readonly delta: 1 | -1; readonly seq: number } | null;
   readonly role: 'left' | 'right' | 'mid' | null;
   readonly blocked: boolean;
+  readonly step: number;
   readonly onOperate: (index: number, delta: 1 | -1) => void;
 }
 
 const TICK = 26;
 
-function Drum({ index, value, n, width, height, turn, role, blocked, onOperate }: DrumProps) {
+function Drum({ index, value, n, width, height, turn, role, blocked, step, onOperate }: DrumProps) {
   const [pressed, setPressed] = useState(false);
   const drag = useRef<{ startY: number; applied: number } | null>(null);
   const text = String(value);
@@ -100,6 +101,25 @@ function Drum({ index, value, n, width, height, turn, role, blocked, onOperate }
           {text}
         </span>
       </span>
+      {width >= 46 && (
+        <>
+          <span className="drum__cue drum__cue--up" aria-hidden>
+            ▲ +{step}
+          </span>
+          <span className="drum__cue drum__cue--down" aria-hidden>
+            ▼ −{step}
+          </span>
+        </>
+      )}
+      {turn !== null && (
+        <span
+          key={`flash-${turn.seq}`}
+          className={`drum__flash drum__flash--${turn.delta === 1 ? 'up' : 'down'}`}
+          aria-hidden
+        >
+          {turn.delta === 1 ? `+${step}` : `−${step}`}
+        </span>
+      )}
     </div>
   );
 }
@@ -107,6 +127,7 @@ function Drum({ index, value, n, width, height, turn, role, blocked, onOperate }
 interface LockViewProps {
   readonly digits: readonly number[];
   readonly n: number;
+  readonly d: number;
   readonly open: boolean;
   readonly activePair: PairAnalysis | null;
   readonly blockedPair: PairAnalysis | null;
@@ -117,6 +138,7 @@ interface LockViewProps {
 export function LockView({
   digits,
   n,
+  d,
   activePair,
   open,
   blockedPair,
@@ -215,6 +237,7 @@ export function LockView({
                   }
                   role={role}
                   blocked={blockedPair !== null && index === blockedPair.leftIndex}
+                  step={d}
                   onOperate={onOperate}
                 />
               </Fragment>

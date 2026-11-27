@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OFFICIAL_CASES } from '../core/__fixtures__/officialCases';
 import { runCases } from '../core/judge';
-import { analyze, formatAnswer } from '../core/lock';
-import {
-  pairCaseFiles,
-  parseLockInput,
-  type CaseFiles,
-  type CaseResult,
-  type CaseStatus,
-} from '../core/testset';
+import { pairCaseFiles, type CaseFiles, type CaseResult, type CaseStatus } from '../core/testset';
 
 interface JudgeLabProps {
   readonly onLoad: (config: { w: number; n: number; d: number; digits: number[] }) => void;
@@ -37,7 +30,6 @@ export function JudgeLab({ onLoad }: JudgeLabProps) {
   const [source, setSource] = useState<'official' | 'imported'>('official');
   const [imported, setImported] = useState<{ path: string; text: string }[]>([]);
   const [showAll, setShowAll] = useState(false);
-  const [manual, setManual] = useState('5 8 3\n1 2 8 8 4\n');
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -86,12 +78,6 @@ export function JudgeLab({ onLoad }: JudgeLabProps) {
       digits: [...result.input.digits],
     });
   }
-
-  const manualParsed = parseLockInput(manual);
-  const manualAnswer =
-    manualParsed === null
-      ? null
-      : formatAnswer(analyze(manualParsed.digits, manualParsed.n, manualParsed.d));
 
   return (
     <section className="judge" aria-label="判题台">
@@ -219,41 +205,6 @@ export function JudgeLab({ onLoad }: JudgeLabProps) {
               {showAll ? `只看前 ${ROW_LIMIT} 个` : `展开全部 ${results.length} 个`}
             </button>
           )}
-        </div>
-
-        <div className="judge__manual">
-          <h3>手动求解</h3>
-          <p className="judge__manual-hint">粘贴任意一组输入，看看标准解法给什么答案。</p>
-          <textarea
-            className="judge__textarea"
-            value={manual}
-            spellCheck={false}
-            onChange={(event) => setManual(event.target.value)}
-            aria-label="手动输入"
-          />
-          <div className="judge__manual-result">
-            {manualParsed === null ? (
-              <span className="judge__manual-error">
-                需要第一行三个整数 W N D，第二行 W 个 1..N 的数字。
-              </span>
-            ) : (
-              <>
-                <span className="judge__manual-label">答案</span>
-                <strong className={manualAnswer === 'Impossible' ? 'is-alert' : ''}>
-                  {manualAnswer}
-                </strong>
-                <button type="button" className="link-btn" onClick={() => onLoad(manualParsed)}>
-                  装到锁上
-                </button>
-              </>
-            )}
-          </div>
-          <p className="judge__manual-meta">
-            解析：
-            {manualParsed === null
-              ? '失败'
-              : `W=${manualParsed.w} N=${manualParsed.n} D=${manualParsed.d}`}
-          </p>
         </div>
       </div>
     </section>

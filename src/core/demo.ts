@@ -96,3 +96,34 @@ export function captionAt(plan: readonly DemoAction[], cursor: number): string {
   const dir = last.direction === 'forward' ? '向前' : '向后';
   return `第 ${last.pairIndex + 1} 对：第 ${last.dial + 1} 位 ${dir}拨 1 次，累计 ${last.runningCost} 次`;
 }
+
+/** 从 from 起（含）第一个「拨动」动作的下标；没有则返回 -1。 */
+export function nextOpIndex(plan: readonly DemoAction[], from: number): number {
+  for (let index = Math.max(0, from); index < plan.length; index += 1) {
+    if (plan[index]?.kind === 'op') return index;
+  }
+  return -1;
+}
+
+/** before 之前（不含）最后一个「拨动」动作的下标；没有则返回 -1。 */
+export function prevOpIndex(plan: readonly DemoAction[], before: number): number {
+  for (let index = Math.min(before, plan.length) - 1; index >= 0; index -= 1) {
+    if (plan[index]?.kind === 'op') return index;
+  }
+  return -1;
+}
+
+/** 手动步进时提示「下一步会发生什么」，把方向与位数一次说清。 */
+export function describeAction(action: DemoAction | undefined): string {
+  if (action === undefined) return '';
+  switch (action.kind) {
+    case 'op':
+      return `下一步：第 ${action.dial + 1} 位 ${action.direction === 'forward' ? '向前' : '向后'}拨 1 次（第 ${action.pairIndex + 1} 对，累计 ${action.runningCost} 次）`;
+    case 'pair':
+      return `下一步：开始第 ${action.pairIndex + 1} 对`;
+    case 'blocked':
+      return `第 ${action.pairIndex + 1} 对不可达，演示到此为止`;
+    case 'done':
+      return '演示已到最后一步';
+  }
+}

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { buildDemoPlan, captionAt, type DemoAction } from '../core/demo';
+import {
+  buildDemoPlan,
+  captionAt,
+  describeAction,
+  nextOpIndex,
+  prevOpIndex,
+  type DemoAction,
+} from '../core/demo';
 import type { Analysis } from '../core/lock';
 import type { LockAction } from '../state/lockState';
 
@@ -10,13 +17,26 @@ interface DemoOptions {
 }
 
 export interface DemoController {
+  /** 已经进入演示（脚本已冻结），暂停后仍为 true。 */
+  readonly active: boolean;
+  /** 正在自动播放（区别于暂停 / 手动步进）。 */
   readonly playing: boolean;
   readonly caption: string;
+  /** 下一步会发生什么；没有下一步时为空串。 */
+  readonly pending: string;
   readonly opsDone: number;
   readonly opsTotal: number;
   readonly progress: number;
+  /** 当前正在处理的对，用来在界面上标出对应轨道。 */
+  readonly currentPair: number | null;
+  readonly canPrev: boolean;
+  readonly canNext: boolean;
   readonly start: (analysis: Analysis) => void;
   readonly stop: () => void;
+  readonly play: () => void;
+  readonly pause: () => void;
+  readonly next: (analysis: Analysis) => void;
+  readonly prev: () => void;
 }
 
 const PAUSE_PAIR = 950;
@@ -26,41 +46,96 @@ const PAUSE_DONE = 900;
 /**
  * 把标准解法演成一帧一帧的动作：先讲这一对要怎么拨，再逐个拨动数字盘。
  * 动作序列在开始时冻结，播放途中用户的密码变化不会打乱节奏。
- * 「正在播放」和「当前旁白」都是从游标推导出来的，没有额外状态需要同步。
+ * 自动播放、暂停、单步（向前 / 向后）共用同一个游标，界面不需要额外同步。
  */
 export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
   const [plan, setPlan] = useState<DemoAction[] | null>(null);
   const [cursor, setCursor] = useState(0);
+  const [auto, setAuto] = useState(false);
 
-  const playing = plan !== null && cursor < plan.length;
+  const active = plan !== null;
+  const playing = auto && plan !== null && cursor < plan.length;
   const opsTotal = plan?.filter((action) => action.kind === 'op').length ?? 0;
   const batch = opsTotal > 300 ? 24 : opsTotal > 90 ? 6 : 1;
   const opDelay = opsTotal > 90 ? 90 : 250;
   const caption = useMemo(() => (plan === null ? '' : captionAt(plan, cursor)), [cursor, plan]);
+  const pending = useMemo(
+    () => (plan === null ? '' : describeAction(plan[cursor])),
+    [cursor, plan],
+  );
   const opsDone = plan?.slice(0, cursor).filter((action) => action.kind === 'op').length ?? 0;
   const progress = plan === null || plan.length === 0 ? 0 : Math.min(1, cursor / plan.length);
+
+  const currentPair = useMemo(() => {
+    if (plan === null) return null;
+    for (let index = Math.min(cursor, plan.length - 1); index >= 0; index -= 1) {
+      const action = plan[index];
+      if (action !== undefined && action.kind !== 'done') return action.pairIndex;
+    }
+    return null;
+  }, [cursor, plan]);
 
   const start = useCallback((analysis: Analysis) => {
     setPlan(buildDemoPlan(analysis));
     setCursor(0);
+    setAuto(true);
   }, []);
 
   const stop = useCallback(() => {
     setPlan(null);
     setCursor(0);
+    setAuto(false);
   }, []);
 
-  useEffect(() => {
+  const play = useCallback(() => setAuto(true), []);
+  const pause = useCallback(() => setAuto(false), []);
+
+  /** 手动向前一步：跳过旁白，只拨一下。没有脚本时从零开始。 */
+  const next = useCallback(
+    (analysis: Analysis) => {
+      setAuto(false);
+      const source = plan ?? buildDemoPlan(analysis);
+      const index = nextOpIndex(source, plan === null ? 0 : cursor);
+      const action = index >= 0 ? source[index] : undefined;
+      if (action !== undefined && action.kind === 'op') {
+        dispatch({
+          type: 'op',
+          index: action.dial,
+          delta: action.direction === 'forward' ? 1 : -1,
+          n,
+          d,
+        });
+      }
+      setPlan(source);
+      setCursor(index >= 0 ? index + 1 : source.length);
+    },
+    [cursor, d, dispatch, n, plan],
+  );
+
+  /** 手动向后一步：撤销上一次演示拨动，游标回到那一步之前。 */
+  const prev = useCallback(() => {
     if (plan === null) return;
+    setAuto(false);
+    const index = prevOpIndex(plan, cursor);
+    if (index < 0) {
+      setCursor(0);
+      return;
+    }
+    dispatch({ type: 'undo' });
+    setCursor(index);
+  }, [cursor, dispatch, plan]);
+
+  useEffect(() => {
+    if (!playing || plan === null) return;
     const action = plan[cursor];
     if (action === undefined) return;
 
     if (action.kind === 'op') {
       const timer = window.setTimeout(() => {
-        let next = cursor;
+        let nextIndex = cursor;
         let applied = 0;
         while (applied < batch) {
-          const step = plan[next];
+          const step = plan[nextIndex];
           if (step === undefined || step.kind !== 'op') break;
           dispatch({
             type: 'op',
@@ -69,10 +144,10 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
             n,
             d,
           });
-          next += 1;
+          nextIndex += 1;
           applied += 1;
         }
-        setCursor(next);
+        setCursor(nextIndex);
       }, opDelay);
       return () => window.clearTimeout(timer);
     }
@@ -81,7 +156,24 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
       action.kind === 'blocked' ? PAUSE_BLOCKED : action.kind === 'done' ? PAUSE_DONE : PAUSE_PAIR;
     const timer = window.setTimeout(() => setCursor((value) => value + 1), delay);
     return () => window.clearTimeout(timer);
-  }, [batch, cursor, d, dispatch, n, opDelay, plan]);
+  }, [batch, cursor, d, dispatch, n, opDelay, plan, playing]);
 
-  return { playing, caption, opsDone, opsTotal, progress, start, stop };
+  return {
+    active,
+    playing,
+    caption,
+    pending,
+    opsDone,
+    opsTotal,
+    progress,
+    currentPair,
+    canPrev: plan !== null && cursor > 0,
+    canNext: plan === null || cursor < plan.length,
+    start,
+    stop,
+    play,
+    pause,
+    next,
+    prev,
+  };
 }
