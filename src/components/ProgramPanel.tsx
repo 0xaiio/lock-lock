@@ -121,8 +121,9 @@ export function ProgramPanel({
         </p>
       ) : (
         <p className="lab__status lab__status--warn">
-          没连上本地编译服务：自定义程序需要 <code>npm run dev</code>（或{' '}
-          <code>npm run preview</code>）起在同一个端口上。
+          没连上本地编译服务：自定义程序需要本机的 <code>npm run dev</code>（或{' '}
+          <code>npm run preview</code>）。在线版（GitHub Pages）是纯静态页面，没有这台编译器 ——
+          想试这一块，把仓库 clone 下来跑本地服务即可。
         </p>
       )}
 
