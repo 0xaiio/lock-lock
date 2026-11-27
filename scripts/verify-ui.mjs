@@ -1,0 +1,103 @@
+/**
+ * 用真实浏览器（本机 Edge）跑一遍关键交互，截图并报告控制台错误。
+ * 用法：先 npm run dev，再 npm run verify:ui
+ * 产出：.shots/verify-*.png
+ */
+import { mkdir } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const shots = resolve(root, '.shots');
+const url = process.env.APP_URL ?? 'http://localhost:5173/';
+const edge =
+  process.env.EDGE_PATH ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+
+await mkdir(shots, { recursive: true });
+
+const browser = await puppeteer.launch({
+  executablePath: edge,
+  headless: true,
+  args: ['--disable-gpu', '--hide-scrollbars'],
+});
+
+const errors = [];
+const page = await browser.newPage();
+page.on('console', (message) => {
+  if (message.type() === 'error') errors.push(message.text());
+});
+page.on('pageerror', (error) => errors.push(String(error)));
+
+await page.setViewport({ width: 1440, height: 1200, deviceScaleFactor: 1 });
+await page.goto(url, { waitUntil: 'networkidle0' });
+
+const digits = () =>
+  page.$$eval('.drum', (nodes) => nodes.map((node) => node.getAttribute('aria-valuenow')));
+const answer = () => page.$eval('.io__code--answer', (node) => node.textContent?.trim());
+
+const initial = await digits();
+await page.screenshot({ path: resolve(shots, 'verify-1-initial.png') });
+
+// 1) 向上拖动第 1 位，应当向前走 D 格（1 + 3 = 4）
+const drum = await page.$('.drum');
+const box = await drum.boundingBox();
+const cx = box.x + box.width / 2;
+const cy = box.y + box.height / 2;
+await page.mouse.move(cx, cy);
+await page.mouse.down();
+for (let step = 1; step <= 4; step += 1) {
+  await page.mouse.move(cx, cy - step * 8);
+  await new Promise((resolveStep) => setTimeout(resolveStep, 16));
+}
+await page.mouse.up();
+await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+const afterDrag = await digits();
+
+// 2) 点下半边应当向后拨一次（4 -> 1）
+await page.mouse.click(cx, cy + box.height * 0.4);
+await new Promise((resolveWait) => setTimeout(resolveWait, 120));
+const afterClick = await digits();
+
+// 3) 撤销两步，回到初始密码
+for (let i = 0; i < 2; i += 1) {
+  await page.click('button.btn:not(.btn--primary)');
+  await new Promise((resolveWait) => setTimeout(resolveWait, 60));
+}
+const afterUndo = await digits();
+
+// 4) 自动演示，中途和结束各截一张
+await page.click('.btn--primary');
+await new Promise((resolveWait) => setTimeout(resolveWait, 1400));
+const midDemo = await digits();
+await page.screenshot({ path: resolve(shots, 'verify-2-mid-demo.png') });
+await page.waitForFunction(() => document.querySelectorAll('.lock.is-open').length > 0, {
+  timeout: 15000,
+});
+const finalDigits = await digits();
+const finalAnswer = await answer();
+const verdict = await page.$eval('.lock__verdict', (node) => node.textContent?.trim());
+await page.screenshot({ path: resolve(shots, 'verify-3-open.png') });
+
+// 5) 判题台与整页
+await page.screenshot({ path: resolve(shots, 'verify-4-full.png'), fullPage: true });
+
+console.log(
+  JSON.stringify(
+    {
+      initial,
+      afterDrag,
+      afterClick,
+      afterUndo,
+      midDemo,
+      finalDigits,
+      finalAnswer,
+      verdict,
+      consoleErrors: errors,
+    },
+    null,
+    2,
+  ),
+);
+
+await browser.close();

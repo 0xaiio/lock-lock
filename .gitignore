@@ -1,0 +1,7 @@
+﻿node_modules/
+dist/
+coverage/
+.shots/
+.DS_Store
+*.local
+*.log
