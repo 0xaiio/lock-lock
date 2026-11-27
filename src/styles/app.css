@@ -2301,6 +2301,12 @@ button {
   color: var(--ink);
 }
 
+.lab__guide-step.is-done .lab__guide-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #f7f7f2;
+}
+
 .lab__guide-num {
   display: inline-grid;
   place-items: center;
@@ -2312,12 +2318,6 @@ button {
   font-size: 10.5px;
   line-height: 1;
   color: var(--ink-3);
-}
-
-.lab__guide-step.is-done .lab__guide-num {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-  color: var(--accent-deep);
 }
 
 .lab__guide-arrow {
