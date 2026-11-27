@@ -96,8 +96,8 @@ describe('自动演示', () => {
   it('点一下就把样例一拨成对称，并停在完成说明', async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
-    await advance(20);
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
+    await advance(25);
     expect(drumValues(container)).toEqual(['4', '8', '8', '8', '4']);
     expect(screen.getByText('左右对称 · 锁芯已开')).toBeTruthy();
     // 演示结束后仍停在演示态，方便回看，但主按钮变成「重新演示」
@@ -107,7 +107,7 @@ describe('自动演示', () => {
   it('演示中可以随时停下', async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     act(() => {
       vi.advanceTimersByTime(300);
     });
@@ -145,14 +145,57 @@ describe('不可达与题面用例', () => {
   });
 });
 
-describe('演示单步', () => {
-  it('下一步只拨一次，并把这一对的轨道摆在旁边', () => {
-    const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
-    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+describe('演示节奏与模式', () => {
+  it('自动演示按选定的每步间隔推进：0.4 秒比 2.5 秒快', async () => {
+    vi.useFakeTimers();
+    const fast = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '0.4 秒' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
+    await advance(5); // 1.5 秒：0.4 秒节奏已经拨出第一步
+    expect(drumValues(fast.container)[0]).toBe('4');
+    cleanup();
+    resetHash();
 
-    // 还没拨之前，轨道显示的是即将处理的第 1 对
-    expect(container.querySelector('.demo__orbit')?.textContent).toContain('第 1 对');
+    const slow = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '2.5 秒' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
+    await advance(5); // 同样的 1.5 秒，2.5 秒节奏还停在旁白
+    expect(drumValues(slow.container)).toEqual(['1', '2', '8', '8', '4']);
+  });
+
+  it('自动播放中切到手动单步会立刻停下', async () => {
+    vi.useFakeTimers();
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
+    await advance(9); // 约 2.7 秒，已经拨出第一步
+    const snapshot = drumValues(container);
+    expect(snapshot[0]).toBe('4');
+
+    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    expect(screen.getByRole('button', { name: '下一步 →' })).toBeTruthy();
+    await advance(20);
+    expect(drumValues(container)).toEqual(snapshot);
+  });
+
+  it('手动模式回到自动模式会从当前进度继续', async () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
+    fireEvent.click(screen.getByRole('button', { name: '自动演示' }));
+    expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
+    expect(drumValues(container)[0]).toBe('4');
+  });
+});
+
+describe('手动单步', () => {
+  it('切到手动单步后不自动推进，下一步只拨一次', async () => {
+    vi.useFakeTimers();
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    await advance(20);
+    // 手动模式不排定时器：等多久都不动
+    expect(drumValues(container)).toEqual(['1', '2', '8', '8', '4']);
+    expect(container.querySelector('.demo__orbit')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
     // 第 1 对是 1 ↔ 4，向前 1 次
@@ -165,33 +208,35 @@ describe('演示单步', () => {
     expect(orbit?.textContent).toContain('轨道长度 8');
     expect(orbit?.querySelector('.orbit__cell.is-current')).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '← 上一步' }));
+    fireEvent.click(screen.getByRole('button', { name: '上一步' }));
     expect(drumValues(container)).toEqual(['1', '2', '8', '8', '4']);
   });
 
   it('第一步之前「上一步」不可点', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
-    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
-    const prev = screen.getByRole('button', { name: '← 上一步' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
+    const prev = screen.getByRole('button', { name: '上一步' }) as HTMLButtonElement;
     expect(prev.disabled).toBe(true);
   });
 
   it('演示中拨动数字盘会接管，回到手动模式', () => {
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
+    fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     fireEvent.keyDown(container.querySelectorAll('.drum')[0]!, { key: 'ArrowUp' });
-    expect(screen.getByRole('button', { name: '自动演示解法' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始演示' })).toBeTruthy();
     expect(drumValues(container)[0]).toBe('4');
   });
 
-  it('退出演示后回到手动模式，数字保留', () => {
+  it('退出演示后回到未演示状态，数字保留', () => {
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: '自动演示解法' }));
-    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '手动单步' }));
     fireEvent.click(screen.getByRole('button', { name: '下一步 →' }));
     fireEvent.click(screen.getByRole('button', { name: '退出演示' }));
-    expect(screen.getByRole('button', { name: '自动演示解法' })).toBeTruthy();
+    // 手动模式下没有「开始演示」，退出后回到「还没开始」，数字留在原地
+    expect(screen.getByText('还没开始')).toBeTruthy();
+    expect((screen.getByRole('button', { name: '上一步' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(drumValues(container)).toEqual(['4', '2', '8', '8', '4']);
   });
 });

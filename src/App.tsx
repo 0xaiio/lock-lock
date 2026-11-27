@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnalysisSection } from './components/AnalysisSection';
-import { DemoPanel } from './components/DemoPanel';
+import { DemoPanel, type DemoMode } from './components/DemoPanel';
 import { Explainer } from './components/Explainer';
 import { JudgeLab } from './components/JudgeLab';
 import { LoadPanel } from './components/LoadPanel';
@@ -57,6 +57,7 @@ export default function App() {
   );
   const [pairedIndex, setPairedIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [demoMode, setDemoMode] = useState<DemoMode>('auto');
 
   const analysis = useMemo(
     () => analyze(lock.digits, config.n, config.d),
@@ -154,7 +155,10 @@ export default function App() {
     [loadParsed],
   );
 
-  const startDemo = useCallback(() => demo.start(analysis), [analysis, demo]);
+  const startDemo = useCallback(
+    () => demo.start(analysis, demoMode === 'auto'),
+    [analysis, demo, demoMode],
+  );
   const nextDemoStep = useCallback(() => demo.next(analysis), [analysis, demo]);
 
   const randomize = useCallback(() => {
@@ -267,6 +271,8 @@ export default function App() {
             demo={demo}
             analysis={analysis}
             digits={lock.digits}
+            mode={demoMode}
+            onModeChange={setDemoMode}
             onStart={startDemo}
             onNext={nextDemoStep}
           />

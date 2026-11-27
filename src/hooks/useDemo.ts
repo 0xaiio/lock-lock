@@ -16,6 +16,10 @@ interface DemoOptions {
   readonly dispatch: (action: LockAction) => void;
 }
 
+/** 自动演示可选的每步间隔（毫秒）。 */
+export const RATE_OPTIONS = [400, 800, 1500, 2500] as const;
+export const DEFAULT_RATE = 800;
+
 export interface DemoController {
   /** 已经进入演示（脚本已冻结），暂停后仍为 true。 */
   readonly active: boolean;
@@ -31,7 +35,12 @@ export interface DemoController {
   readonly currentPair: number | null;
   readonly canPrev: boolean;
   readonly canNext: boolean;
-  readonly start: (analysis: Analysis) => void;
+  /** 自动播放的每步间隔（毫秒）；手动模式下不生效。 */
+  readonly rateMs: number;
+  /** 大用例时一帧合并多少次拨动，用于在界面上说明。 */
+  readonly batch: number;
+  readonly setRateMs: (value: number) => void;
+  readonly start: (analysis: Analysis, auto?: boolean) => void;
   readonly stop: () => void;
   readonly play: () => void;
   readonly pause: () => void;
@@ -39,25 +48,30 @@ export interface DemoController {
   readonly prev: () => void;
 }
 
-const PAUSE_PAIR = 950;
-const PAUSE_BLOCKED = 2000;
-const PAUSE_DONE = 900;
+/** 旁白停顿时长跟着节奏走：讲得慢，停顿也长一点。 */
+function noteDelay(kind: 'pair' | 'blocked' | 'done', rateMs: number): number {
+  if (kind === 'blocked') return Math.max(1200, Math.round(rateMs * 2));
+  if (kind === 'done') return Math.max(600, Math.round(rateMs * 1.2));
+  return Math.max(700, Math.round(rateMs * 1.6));
+}
 
 /**
  * 把标准解法演成一帧一帧的动作：先讲这一对要怎么拨，再逐个拨动数字盘。
+ * 两种驱动方式共用同一个游标：
+ *   - 自动演示：setTimeout 按 rateMs 推进，可暂停 / 继续；
+ *   - 手动单步：只有用户点「下一步」「上一步」才会动，不排任何定时器。
  * 动作序列在开始时冻结，播放途中用户的密码变化不会打乱节奏。
- * 自动播放、暂停、单步（向前 / 向后）共用同一个游标，界面不需要额外同步。
  */
 export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
   const [plan, setPlan] = useState<DemoAction[] | null>(null);
   const [cursor, setCursor] = useState(0);
   const [auto, setAuto] = useState(false);
+  const [rateMs, setRateMs] = useState(DEFAULT_RATE);
 
   const active = plan !== null;
   const playing = auto && plan !== null && cursor < plan.length;
   const opsTotal = plan?.filter((action) => action.kind === 'op').length ?? 0;
   const batch = opsTotal > 300 ? 24 : opsTotal > 90 ? 6 : 1;
-  const opDelay = opsTotal > 90 ? 90 : 250;
   const caption = useMemo(() => (plan === null ? '' : captionAt(plan, cursor)), [cursor, plan]);
   const pending = useMemo(
     () => (plan === null ? '' : describeAction(plan[cursor])),
@@ -75,10 +89,10 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
     return null;
   }, [cursor, plan]);
 
-  const start = useCallback((analysis: Analysis) => {
+  const start = useCallback((analysis: Analysis, shouldPlay = true) => {
     setPlan(buildDemoPlan(analysis));
     setCursor(0);
-    setAuto(true);
+    setAuto(shouldPlay);
   }, []);
 
   const stop = useCallback(() => {
@@ -148,15 +162,16 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
           applied += 1;
         }
         setCursor(nextIndex);
-      }, opDelay);
+      }, rateMs);
       return () => window.clearTimeout(timer);
     }
 
-    const delay =
-      action.kind === 'blocked' ? PAUSE_BLOCKED : action.kind === 'done' ? PAUSE_DONE : PAUSE_PAIR;
-    const timer = window.setTimeout(() => setCursor((value) => value + 1), delay);
+    const timer = window.setTimeout(
+      () => setCursor((value) => value + 1),
+      noteDelay(action.kind, rateMs),
+    );
     return () => window.clearTimeout(timer);
-  }, [batch, cursor, d, dispatch, n, opDelay, plan, playing]);
+  }, [batch, cursor, d, dispatch, n, plan, playing, rateMs]);
 
   return {
     active,
@@ -169,6 +184,9 @@ export function useDemo({ n, d, dispatch }: DemoOptions): DemoController {
     currentPair,
     canPrev: plan !== null && cursor > 0,
     canNext: plan === null || cursor < plan.length,
+    rateMs,
+    batch,
+    setRateMs,
     start,
     stop,
     play,

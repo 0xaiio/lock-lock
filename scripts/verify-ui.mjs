@@ -66,11 +66,13 @@ for (let i = 0; i < 2; i += 1) {
 }
 const afterUndo = await digits();
 
-// 4) 单步演示：开始 -> 暂停 -> 下一步 / 上一步
+// 4) 手动单步：切到手动模式，下一步 / 上一步各点一次
 async function clickText(selector, text) {
   const handles = await page.$$(selector);
   for (const handle of handles) {
-    const content = await handle.evaluate((node) => node.textContent?.trim() ?? '');
+    const content = await handle.evaluate(
+      (node) => node.getAttribute('aria-label')?.trim() ?? node.textContent?.trim() ?? '',
+    );
     if (content === text) {
       await handle.click();
       return;
@@ -79,9 +81,8 @@ async function clickText(selector, text) {
   throw new Error(`找不到按钮：${text}`);
 }
 
-await clickText('button', '自动演示解法');
-await new Promise((resolveWait) => setTimeout(resolveWait, 260));
-await clickText('button', '暂停');
+await clickText('.seg__btn', '手动单步');
+await new Promise((resolveWait) => setTimeout(resolveWait, 120));
 await clickText('button', '下一步 →');
 await new Promise((resolveWait) => setTimeout(resolveWait, 220));
 const afterStep = await digits();
@@ -90,14 +91,16 @@ const orbitText = await page.$eval('.demo__orbit', (node) =>
 );
 const pendingText = await page.$eval('.demo__pending', (node) => (node.textContent ?? '').trim());
 await page.screenshot({ path: resolve(shots, 'verify-4-step.png') });
-await clickText('button', '← 上一步');
+await clickText('button', '上一步');
 const afterStepBack = await digits();
 await clickText('button', '退出演示');
 await new Promise((resolveWait) => setTimeout(resolveWait, 120));
 
-// 5) 自动演示，中途和结束各截一张
-await page.click('.btn--primary');
-await new Promise((resolveWait) => setTimeout(resolveWait, 1400));
+// 5) 自动演示：切回自动模式并选 0.4 秒，中途和结束各截一张
+await clickText('.seg__btn', '自动演示');
+await clickText('button', '0.4 秒');
+await clickText('button', '开始演示');
+await new Promise((resolveWait) => setTimeout(resolveWait, 1000));
 const midDemo = await digits();
 await page.screenshot({ path: resolve(shots, 'verify-2-mid-demo.png') });
 await page.waitForFunction(() => document.querySelectorAll('.lock.is-open').length > 0, {
