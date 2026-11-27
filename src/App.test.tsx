@@ -120,6 +120,9 @@ describe('自动演示', () => {
   it('点一下就把样例一拨成对称，并停在完成说明', async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每步间隔（秒）' }), {
+      target: { value: '0.5' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     await advance(25);
     expect(drumValues(container)).toEqual(['4', '8', '8', '8', '4']);
@@ -184,14 +187,14 @@ describe('不可达与题面用例', () => {
 });
 
 describe('演示节奏与模式', () => {
-  it('自动演示按输入的每步间隔推进：0.4 秒比 2.5 秒快', async () => {
+  it('自动演示按输入的每步间隔推进：0.5 秒比 2.5 秒快', async () => {
     vi.useFakeTimers();
     const fast = render(<App />);
     fireEvent.change(screen.getByRole('spinbutton', { name: '每步间隔（秒）' }), {
-      target: { value: '0.4' },
+      target: { value: '0.5' },
     });
     fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
-    await advance(5); // 1.5 秒：0.4 秒节奏已经拨出第一步
+    await advance(5); // 1.5 秒：0.5 秒节奏已经拨出第一步
     expect(drumValues(fast.container)[0]).toBe('4');
     cleanup();
     resetHash();
@@ -205,31 +208,40 @@ describe('演示节奏与模式', () => {
     expect(drumValues(slow.container)).toEqual(['1', '2', '8', '8', '4']);
   });
 
-  it('每步间隔超出范围会在失焦时夹到 0.1 ~ 5 秒', () => {
+  it('每步间隔默认 2.0 秒，粒度 0.5 秒，超范围在失焦时夹到 0.5 ~ 5 秒', () => {
     render(<App />);
     const rate = screen.getByRole('spinbutton', { name: '每步间隔（秒）' }) as HTMLInputElement;
+    expect(rate.value).toBe('2.0');
+    expect(rate.getAttribute('step')).toBe('0.5');
     fireEvent.change(rate, { target: { value: '99' } });
     fireEvent.blur(rate);
     expect(rate.value).toBe('5.0');
     fireEvent.change(rate, { target: { value: '0' } });
     fireEvent.blur(rate);
-    expect(rate.value).toBe('0.1');
+    expect(rate.value).toBe('0.5');
+    // 不是 0.5 的整数倍就吸附到最近的半秒
+    fireEvent.change(rate, { target: { value: '1.2' } });
+    fireEvent.blur(rate);
+    expect(rate.value).toBe('1.0');
   });
 
-  it('小数间隔可以正常输入，输入过程中不会被改写', () => {
+  it('输入过程中不会被改写，失焦后才落成半秒', () => {
     render(<App />);
     const rate = screen.getByRole('spinbutton', { name: '每步间隔（秒）' }) as HTMLInputElement;
-    fireEvent.change(rate, { target: { value: '0' } });
-    expect(rate.value).toBe('0');
-    fireEvent.change(rate, { target: { value: '0.4' } });
-    expect(rate.value).toBe('0.4');
+    fireEvent.change(rate, { target: { value: '1' } });
+    expect(rate.value).toBe('1');
+    fireEvent.change(rate, { target: { value: '1.5' } });
+    expect(rate.value).toBe('1.5');
     fireEvent.blur(rate);
-    expect(rate.value).toBe('0.4');
+    expect(rate.value).toBe('1.5');
   });
 
   it('自动播放中切到手动单步会立刻停下', async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
+    fireEvent.change(screen.getByRole('spinbutton', { name: '每步间隔（秒）' }), {
+      target: { value: '0.5' },
+    });
     fireEvent.click(screen.getByRole('button', { name: '开始演示' }));
     await advance(9); // 约 2.7 秒，已经拨出第一步
     const snapshot = drumValues(container);
@@ -354,9 +366,9 @@ describe('手动单步', () => {
   });
 });
 
-describe('载入初始状态', () => {
+describe('用例台', () => {
   function loadPanel(): HTMLElement {
-    return screen.getByRole('region', { name: '载入初始状态' });
+    return screen.getByRole('region', { name: '用例台' });
   }
 
   it('内置隐藏样例可以装到锁上', () => {
@@ -389,12 +401,26 @@ describe('载入初始状态', () => {
 });
 
 describe('自定义程序', () => {
+  function openLab() {
+    fireEvent.click(screen.getByRole('button', { name: /自定义程序/ }));
+  }
+
+  it('点「我的程序」就把自定义程序区展开', () => {
+    render(<App />);
+    const toggle = screen.getByRole('button', { name: /自定义程序/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: '我的程序' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('textbox', { name: '程序源码' })).toBeTruthy();
+  });
+
   it('连不上编译服务时给提示，并且编译按钮不可点', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.reject(new Error('offline'))),
     );
     render(<App />);
+    openLab();
     expect(await screen.findByText(/没连上本地编译服务/)).toBeTruthy();
     expect((screen.getByRole('button', { name: '编译' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '用当前串跑' }) as HTMLButtonElement).disabled).toBe(
@@ -429,6 +455,7 @@ describe('自定义程序', () => {
     });
 
     render(<App />);
+    openLab();
     expect(await screen.findByText(/本地编译服务已就绪/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '载入模板' }));
@@ -469,6 +496,7 @@ describe('自定义程序', () => {
     });
 
     render(<App />);
+    openLab();
     await screen.findByText(/本地编译服务已就绪/);
     fireEvent.click(screen.getByRole('button', { name: '编译' }));
     expect(await screen.findByText(/was not declared in this scope/)).toBeTruthy();

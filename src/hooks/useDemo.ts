@@ -17,9 +17,11 @@ interface DemoOptions {
 }
 
 /** 自动演示的每步间隔（毫秒），界面上是一个可上下调的秒数输入框。 */
-export const RATE_MIN = 0.1;
+export const RATE_MIN = 0.5;
 export const RATE_MAX = 5;
-export const DEFAULT_RATE = 800;
+export const DEFAULT_RATE = 2000;
+/** 每步间隔的步长：界面上只能以 0.5 秒为粒度上下调。 */
+export const RATE_STEP = 0.5;
 
 export interface DemoController {
   /** 已经进入演示（脚本已冻结），暂停后仍为 true。 */

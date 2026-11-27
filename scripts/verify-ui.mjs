@@ -110,14 +110,14 @@ const afterStepBack = await digits();
 await clickText('button', '退出演示');
 await new Promise((resolveWait) => setTimeout(resolveWait, 120));
 
-// 5) 自动演示：切回自动模式，把每步间隔改成 0.4 秒，中途和结束各截一张
+// 5) 自动演示：切回自动模式，把每步间隔改成 0.5 秒，中途和结束各截一张
 await clickText('.seg__btn', '自动');
 const rateInput = await page.$('input[aria-label="每步间隔（秒）"]');
 await rateInput.click({ clickCount: 3 });
 await page.keyboard.down('Control');
 await page.keyboard.press('KeyA');
 await page.keyboard.up('Control');
-await rateInput.type('0.4');
+await rateInput.type('0.5');
 await page.keyboard.press('Tab');
 await new Promise((resolveWait) => setTimeout(resolveWait, 200));
 const rateValue = await rateInput.evaluate((node) => node.value);
@@ -136,9 +136,9 @@ await page.screenshot({ path: resolve(shots, 'verify-3-open.png') });
 // 6) 整页
 await page.screenshot({ path: resolve(shots, 'verify-5-full.png'), fullPage: true });
 
-// 7) 粘贴输入载入
-await clickText('.seg__btn', '粘贴输入');
-await page.click('.load__textarea');
+// 7) 用例台：粘贴输入载入
+await clickText('.cases-area__bar .seg__btn', '粘贴输入');
+await page.click('.cases-area__textarea');
 await page.keyboard.down('Control');
 await page.keyboard.press('KeyA');
 await page.keyboard.up('Control');
@@ -158,6 +158,9 @@ let labCompile = null;
 let labCompare = null;
 let customSource = null;
 if (labReady) {
+  // 自定义程序默认收起，先点开
+  await page.click('.lab__toggle');
+  await new Promise((resolveWait) => setTimeout(resolveWait, 200));
   await clickText('.lab .link-btn', '载入模板');
   await clickText('.lab .btn', '编译');
   await page.waitForFunction(

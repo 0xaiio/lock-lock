@@ -14,6 +14,9 @@ interface ProgramPanelProps {
   readonly n: number;
   readonly d: number;
   readonly onUseOps: (ops: readonly TraceOp[]) => void;
+  /** 展开 / 收起：点演示面板的「我的程序」会自动展开这一块。 */
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
 }
 
 const VERDICT_LABEL: Record<PathComparison['verdict'], string> = {
@@ -48,6 +51,8 @@ export function ProgramPanel({
   n,
   d,
   onUseOps,
+  open,
+  onOpenChange,
 }: ProgramPanelProps) {
   const [source, setSource] = useState('');
   const [name, setName] = useState('my-lock.cpp');
@@ -102,297 +107,315 @@ export function ProgramPanel({
   const shown = filter === 'fail' ? failedRuns : lab.runs;
 
   return (
-    <section className="section lab" aria-labelledby="lab-title">
-      <div className="section-head">
-        <h2 id="lab-title">自定义程序</h2>
+    <section className={`section lab${open ? ' is-open' : ''}`} aria-labelledby="lab-title">
+      <div className="section-head lab__head">
+        <h2 id="lab-title">
+          <button
+            type="button"
+            className="lab__toggle"
+            aria-expanded={open}
+            aria-controls="lab-body"
+            onClick={() => onOpenChange(!open)}
+          >
+            <span className="lab__toggle-mark" aria-hidden>
+              {open ? '−' : '+'}
+            </span>
+            自定义程序
+            <span className="lab__toggle-state">
+              {ready ? '已编译 · 可以演示' : '贴 C++ 代码进来，先编译再跑'}
+            </span>
+          </button>
+        </h2>
         <p className="section-note">
-          把你自己的解贴进来（或选一个 <code>.cpp</code>{' '}
-          文件），先过编译，再拿同一批输入跑、和标准程序比。
+          和「我的程序」挨在一起：选它就会展开，编译通过后即可用你的轨迹演示、并与标准程序逐步对比。
         </p>
       </div>
 
-      {lab.checking ? (
-        <p className="lab__status">正在探测本机的编译服务…</p>
-      ) : lab.available ? (
-        <p className="lab__status lab__status--ok">
-          本地编译服务已就绪：<span className="mono">{lab.health?.compiler}</span>，单次编译上限{' '}
-          {(lab.health?.compileTimeoutMs ?? 0) / 1000} 秒、运行上限{' '}
-          {(lab.health?.runTimeoutMs ?? 0) / 1000} 秒。
-        </p>
-      ) : (
-        <p className="lab__status lab__status--warn">
-          没连上本地编译服务：自定义程序需要本机的 <code>npm run dev</code>（或{' '}
-          <code>npm run preview</code>）。在线版（GitHub Pages）是纯静态页面，没有这台编译器 ——
-          想试这一块，把仓库 clone 下来跑本地服务即可。
-        </p>
-      )}
+      <div id="lab-body" hidden={!open}>
+        {lab.checking ? (
+          <p className="lab__status">正在探测本机的编译服务…</p>
+        ) : lab.available ? (
+          <p className="lab__status lab__status--ok">
+            本地编译服务已就绪：<span className="mono">{lab.health?.compiler}</span>，单次编译上限{' '}
+            {(lab.health?.compileTimeoutMs ?? 0) / 1000} 秒、运行上限{' '}
+            {(lab.health?.runTimeoutMs ?? 0) / 1000} 秒。
+          </p>
+        ) : (
+          <p className="lab__status lab__status--warn">
+            没连上本地编译服务：自定义程序需要本机的 <code>npm run dev</code>（或{' '}
+            <code>npm run preview</code>）。在线版（GitHub Pages）是纯静态页面，没有这台编译器 ——
+            想试这一块，把仓库 clone 下来跑本地服务即可。
+          </p>
+        )}
 
-      <div className="lab__grid">
-        <div className="lab__editor">
-          <div className="lab__bar">
-            <span className="lab__file mono">{name}</span>
-            <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>
-              选文件
-            </button>
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => {
-                setSource(templateSource);
-                setName('program-template.cpp');
-              }}
-            >
-              载入模板
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".cpp,.cc,.cxx,.txt,text/plain"
-              className="sr-only"
-              aria-label="选择源文件"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file !== undefined) void loadFile(file);
-                event.target.value = '';
-              }}
+        <div className="lab__grid">
+          <div className="lab__editor">
+            <div className="lab__bar">
+              <span className="lab__file mono">{name}</span>
+              <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>
+                选文件
+              </button>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setSource(templateSource);
+                  setName('program-template.cpp');
+                }}
+              >
+                载入模板
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".cpp,.cc,.cxx,.txt,text/plain"
+                className="sr-only"
+                aria-label="选择源文件"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file !== undefined) void loadFile(file);
+                  event.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void compileNow()}
+                disabled={!lab.available || lab.phase === 'compiling'}
+              >
+                {lab.phase === 'compiling' ? '编译中…' : '编译'}
+              </button>
+            </div>
+
+            <textarea
+              className="lab__code mono"
+              aria-label="程序源码"
+              spellCheck={false}
+              placeholder="把 C++ 源码贴在这里，或点「选文件」"
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
             />
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => void compileNow()}
-              disabled={!lab.available || lab.phase === 'compiling'}
-            >
-              {lab.phase === 'compiling' ? '编译中…' : '编译'}
-            </button>
+
+            {lab.diagnostics !== '' && (
+              <pre
+                className={`lab__diag${lab.phase === 'rejected' ? ' lab__diag--bad' : ''}`}
+                aria-live="polite"
+              >
+                {lab.diagnostics}
+              </pre>
+            )}
           </div>
 
-          <textarea
-            className="lab__code mono"
-            aria-label="程序源码"
-            spellCheck={false}
-            placeholder="把 C++ 源码贴在这里，或点「选文件」"
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-          />
-
-          {lab.diagnostics !== '' && (
-            <pre
-              className={`lab__diag${lab.phase === 'rejected' ? ' lab__diag--bad' : ''}`}
-              aria-live="polite"
-            >
-              {lab.diagnostics}
-            </pre>
-          )}
+          <aside className="lab__side">
+            <h3 className="lab__title">跑一遍</h3>
+            <p className="lab__hint">
+              输入按题面格式走标准输入；答案占一行，之后每行 <code>盘位 方向</code>（下标从 0
+              开始，±1）就是轨迹。不打印轨迹也能比答案，只是没法比过程。
+            </p>
+            <div className="lab__actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={!ready || lab.busy}
+                onClick={() => void runCurrent()}
+              >
+                用当前串跑
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!ready || lab.busy}
+                onClick={() => void runOfficial()}
+              >
+                跑官方 22 例
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!ready || lab.busy}
+                onClick={() => void runRandom()}
+              >
+                随机 20 组
+              </button>
+            </div>
+            {lab.running !== null && <p className="lab__hint">正在跑 {lab.running}…</p>}
+            {!ready && (
+              <p className="lab__hint lab__hint--muted">
+                {lab.phase === 'rejected' ? '编译没过，先修到能编译再跑。' : '编译通过后才能运行。'}
+              </p>
+            )}
+          </aside>
         </div>
 
-        <aside className="lab__side">
-          <h3 className="lab__title">跑一遍</h3>
-          <p className="lab__hint">
-            输入按题面格式走标准输入；答案占一行，之后每行 <code>盘位 方向</code>（下标从 0
-            开始，±1）就是轨迹。不打印轨迹也能比答案，只是没法比过程。
-          </p>
-          <div className="lab__actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={!ready || lab.busy}
-              onClick={() => void runCurrent()}
-            >
-              用当前串跑
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!ready || lab.busy}
-              onClick={() => void runOfficial()}
-            >
-              跑官方 22 例
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!ready || lab.busy}
-              onClick={() => void runRandom()}
-            >
-              随机 20 组
-            </button>
+        {comparison !== null && current !== null && (
+          <div className="lab__compare">
+            <h3 className="lab__title">
+              过程对比
+              <span className={`lab__badge lab__badge--${comparison.verdict}`}>
+                {VERDICT_LABEL[comparison.verdict]}
+              </span>
+            </h3>
+            <p className="lab__summary">{comparison.summary}</p>
+            <dl className="lab__stats">
+              <div>
+                <dt>你的步数</dt>
+                <dd>{comparison.traceCost}</dd>
+              </div>
+              <div>
+                <dt>标准步数</dt>
+                <dd>{comparison.expectedCost}</dd>
+              </div>
+              <div>
+                <dt>用时</dt>
+                <dd>{current.ms} ms</dd>
+              </div>
+              <div>
+                <dt>首个不同步</dt>
+                <dd>{comparison.firstDivergence < 0 ? '无' : comparison.firstDivergence + 1}</dd>
+              </div>
+            </dl>
+            {comparison.steps.length > 0 && (
+              <div className="table-wrap">
+                <table className="cases lab__steps">
+                  <thead>
+                    <tr>
+                      <th scope="col">步</th>
+                      <th scope="col">你的</th>
+                      <th scope="col">标准</th>
+                      <th scope="col">一致</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comparison.steps.map((step) => (
+                      <tr key={step.index}>
+                        <td className="mono">{step.index + 1}</td>
+                        <td className="mono">
+                          {step.mine === null
+                            ? '—'
+                            : `第 ${step.mine.dial + 1} 位 ${step.mine.direction === 'forward' ? '向前' : '向后'}`}
+                        </td>
+                        <td className="mono">
+                          {step.standard === null
+                            ? '—'
+                            : `第 ${step.standard.dial + 1} 位 ${step.standard.direction === 'forward' ? '向前' : '向后'}`}
+                        </td>
+                        <td>
+                          <span className={`badge ${step.same ? 'badge--pass' : 'badge--fail'}`}>
+                            {step.same ? '一致' : '不同'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {current.notes.length > 0 && (
+              <ul className="lab__notes">
+                {current.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
+            <div className="lab__compare-actions">
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={current.ops.length === 0}
+                onClick={() => onUseOps(current.ops)}
+              >
+                用我的路径演示
+              </button>
+              <p className="lab__hint">
+                {current.ops.length === 0
+                  ? '程序没有打印轨迹，没法在锁上按你的路径演示。'
+                  : `切到演示面板的「我的程序」后，这把锁就会按你程序的 ${current.ops.length} 步拨。`}
+              </p>
+            </div>
           </div>
-          {lab.running !== null && <p className="lab__hint">正在跑 {lab.running}…</p>}
-          {!ready && (
-            <p className="lab__hint lab__hint--muted">
-              {lab.phase === 'rejected' ? '编译没过，先修到能编译再跑。' : '编译通过后才能运行。'}
-            </p>
-          )}
-        </aside>
-      </div>
+        )}
 
-      {comparison !== null && current !== null && (
-        <div className="lab__compare">
-          <h3 className="lab__title">
-            过程对比
-            <span className={`lab__badge lab__badge--${comparison.verdict}`}>
-              {VERDICT_LABEL[comparison.verdict]}
-            </span>
-          </h3>
-          <p className="lab__summary">{comparison.summary}</p>
-          <dl className="lab__stats">
-            <div>
-              <dt>你的步数</dt>
-              <dd>{comparison.traceCost}</dd>
+        {lab.runs.length > 0 && (
+          <div className="lab__results">
+            <div className="lab__results-head">
+              <h3 className="lab__title">用例结果</h3>
+              <p className="lab__hint">
+                {passed} 通过 · {failedRuns.length} 未通过 · 共 {lab.runs.length} 个
+              </p>
+              {failedRuns.length > 0 && (
+                <div className="seg" role="group" aria-label="结果筛选">
+                  <button
+                    type="button"
+                    className={`seg__btn${filter === 'all' ? ' is-active' : ''}`}
+                    aria-pressed={filter === 'all'}
+                    onClick={() => setFilter('all')}
+                  >
+                    全部
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg__btn${filter === 'fail' ? ' is-active' : ''}`}
+                    aria-pressed={filter === 'fail'}
+                    onClick={() => setFilter('fail')}
+                  >
+                    只看未通过
+                  </button>
+                </div>
+              )}
             </div>
-            <div>
-              <dt>标准步数</dt>
-              <dd>{comparison.expectedCost}</dd>
-            </div>
-            <div>
-              <dt>用时</dt>
-              <dd>{current.ms} ms</dd>
-            </div>
-            <div>
-              <dt>首个不同步</dt>
-              <dd>{comparison.firstDivergence < 0 ? '无' : comparison.firstDivergence + 1}</dd>
-            </div>
-          </dl>
-          {comparison.steps.length > 0 && (
             <div className="table-wrap">
-              <table className="cases lab__steps">
+              <table className="cases">
                 <thead>
                   <tr>
-                    <th scope="col">步</th>
-                    <th scope="col">你的</th>
-                    <th scope="col">标准</th>
-                    <th scope="col">一致</th>
+                    <th scope="col">用例</th>
+                    <th scope="col" className="cases__answer">
+                      期望
+                    </th>
+                    <th scope="col" className="cases__answer">
+                      你的
+                    </th>
+                    <th scope="col">结论</th>
+                    <th scope="col" className="cases__answer">
+                      用时
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {comparison.steps.map((step) => (
-                    <tr key={step.index}>
-                      <td className="mono">{step.index + 1}</td>
-                      <td className="mono">
-                        {step.mine === null
-                          ? '—'
-                          : `第 ${step.mine.dial + 1} 位 ${step.mine.direction === 'forward' ? '向前' : '向后'}`}
-                      </td>
-                      <td className="mono">
-                        {step.standard === null
-                          ? '—'
-                          : `第 ${step.standard.dial + 1} 位 ${step.standard.direction === 'forward' ? '向前' : '向后'}`}
-                      </td>
-                      <td>
-                        <span className={`badge ${step.same ? 'badge--pass' : 'badge--fail'}`}>
-                          {step.same ? '一致' : '不同'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {shown.map((run) => {
+                    const ok =
+                      run.actual.trim().toUpperCase() === run.expected.trim().toUpperCase();
+                    return (
+                      <tr key={run.name}>
+                        <td className="cases__name">{run.name}</td>
+                        <td className="cases__answer">{run.expected}</td>
+                        <td className="cases__answer">
+                          {run.error !== null
+                            ? '运行失败'
+                            : run.actual === ''
+                              ? '（无输出）'
+                              : run.actual}
+                        </td>
+                        <td>
+                          <span className={`badge ${ok ? 'badge--pass' : 'badge--fail'}`}>
+                            {ok ? '通过' : '未通过'}
+                          </span>
+                        </td>
+                        <td className="cases__answer">{run.ms} ms</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          )}
-          {current.notes.length > 0 && (
-            <ul className="lab__notes">
-              {current.notes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
-          )}
-          <div className="lab__compare-actions">
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={current.ops.length === 0}
-              onClick={() => onUseOps(current.ops)}
-            >
-              用我的路径演示
-            </button>
-            <p className="lab__hint">
-              {current.ops.length === 0
-                ? '程序没有打印轨迹，没法在锁上按你的路径演示。'
-                : `切到演示面板的「我的程序」后，这把锁就会按你程序的 ${current.ops.length} 步拨。`}
-            </p>
           </div>
-        </div>
-      )}
+        )}
 
-      {lab.runs.length > 0 && (
-        <div className="lab__results">
-          <div className="lab__results-head">
-            <h3 className="lab__title">用例结果</h3>
-            <p className="lab__hint">
-              {passed} 通过 · {failedRuns.length} 未通过 · 共 {lab.runs.length} 个
-            </p>
-            {failedRuns.length > 0 && (
-              <div className="seg" role="group" aria-label="结果筛选">
-                <button
-                  type="button"
-                  className={`seg__btn${filter === 'all' ? ' is-active' : ''}`}
-                  aria-pressed={filter === 'all'}
-                  onClick={() => setFilter('all')}
-                >
-                  全部
-                </button>
-                <button
-                  type="button"
-                  className={`seg__btn${filter === 'fail' ? ' is-active' : ''}`}
-                  aria-pressed={filter === 'fail'}
-                  onClick={() => setFilter('fail')}
-                >
-                  只看未通过
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="table-wrap">
-            <table className="cases">
-              <thead>
-                <tr>
-                  <th scope="col">用例</th>
-                  <th scope="col" className="cases__answer">
-                    期望
-                  </th>
-                  <th scope="col" className="cases__answer">
-                    你的
-                  </th>
-                  <th scope="col">结论</th>
-                  <th scope="col" className="cases__answer">
-                    用时
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((run) => {
-                  const ok = run.actual.trim().toUpperCase() === run.expected.trim().toUpperCase();
-                  return (
-                    <tr key={run.name}>
-                      <td className="cases__name">{run.name}</td>
-                      <td className="cases__answer">{run.expected}</td>
-                      <td className="cases__answer">
-                        {run.error !== null
-                          ? '运行失败'
-                          : run.actual === ''
-                            ? '（无输出）'
-                            : run.actual}
-                      </td>
-                      <td>
-                        <span className={`badge ${ok ? 'badge--pass' : 'badge--fail'}`}>
-                          {ok ? '通过' : '未通过'}
-                        </span>
-                      </td>
-                      <td className="cases__answer">{run.ms} ms</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {ready && current === null && lab.runs.length === 0 && (
-        <p className="lab__hint lab__hint--muted">
-          编译通过了。点「用当前串跑」看看这一步的过程，或直接跑 22 个官方用例。
-        </p>
-      )}
+        {ready && current === null && lab.runs.length === 0 && (
+          <p className="lab__hint lab__hint--muted">
+            编译通过了。点「用当前串跑」看看这一步的过程，或直接跑 22 个官方用例。
+          </p>
+        )}
+      </div>
     </section>
   );
 }

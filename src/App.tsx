@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnalysisSection } from './components/AnalysisSection';
 import { DemoPanel, type DemoMode, type DemoSource } from './components/DemoPanel';
+import { CasePanel } from './components/CasePanel';
 import { Explainer } from './components/Explainer';
-import { JudgeLab } from './components/JudgeLab';
-import { LoadPanel } from './components/LoadPanel';
 import { ProgramPanel } from './components/ProgramPanel';
 import { LockView } from './components/LockView';
 import { SpecPanel } from './components/SpecPanel';
@@ -63,6 +62,8 @@ export default function App() {
   const [demoOn, setDemoOn] = useState(true);
   const [demoMode, setDemoMode] = useState<DemoMode>('auto');
   const [demoSource, setDemoSource] = useState<DemoSource>('standard');
+  // 自定义程序紧挨着演示面板放，选「我的程序」时自动展开。
+  const [labOpen, setLabOpen] = useState(false);
   // 自定义程序产出的轨迹。带上当时的输入，输入一变轨迹就作废，避免拿错数据演示。
   const [customTrace, setCustomTrace] = useState<{ input: string; ops: TraceOp[] } | null>(null);
   const lab = useProgramLab();
@@ -215,9 +216,16 @@ export default function App() {
       setCustomTrace({ input: inputText, ops: [...ops] });
       setDemoSource('custom');
       setDemoOn(true);
+      setLabOpen(true);
     },
     [inputText, stopDemo],
   );
+
+  // 点「我的程序」就把自定义程序区拉出来；标准程序不需要它。
+  const changeSource = useCallback((next: DemoSource) => {
+    setDemoSource(next);
+    if (next === 'custom') setLabOpen(true);
+  }, []);
 
   const randomize = useCallback(() => {
     const { w, n } = latest.current.config;
@@ -334,8 +342,8 @@ export default function App() {
             mode={demoMode}
             onModeChange={setDemoMode}
             pair={demoFocusPair}
-            source={effectiveSource}
-            onSourceChange={setDemoSource}
+            source={demoSource}
+            onSourceChange={changeSource}
             customReady={customOps !== null}
             onStart={startDemo}
             onNext={nextDemoStep}
@@ -412,7 +420,19 @@ export default function App() {
         </div>
       </section>
 
-      <LoadPanel onLoad={loadParsed} />
+      <ProgramPanel
+        lab={lab}
+        inputText={inputText}
+        expected={answer}
+        digits={lock.digits}
+        n={config.n}
+        d={config.d}
+        onUseOps={useProgramOps}
+        open={labOpen}
+        onOpenChange={setLabOpen}
+      />
+
+      <CasePanel onLoad={loadParsed} />
 
       <AnalysisSection
         analysis={analysis}
@@ -422,18 +442,6 @@ export default function App() {
       />
 
       <Explainer analysis={analysis} pair={activePair} />
-
-      <JudgeLab onLoad={loadParsed} />
-
-      <ProgramPanel
-        lab={lab}
-        inputText={inputText}
-        expected={answer}
-        digits={lock.digits}
-        n={config.n}
-        d={config.d}
-        onUseOps={useProgramOps}
-      />
 
       <footer className="footer">
         <p>

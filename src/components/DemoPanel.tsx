@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Analysis, PairAnalysis } from '../core/lock';
-import { RATE_MAX, RATE_MIN, type DemoController } from '../hooks/useDemo';
+import { RATE_MAX, RATE_MIN, RATE_STEP, type DemoController } from '../hooks/useDemo';
 import { OrbitRing } from './OrbitRing';
 
 /** 演示模式开着时，由谁推进游标：标准程序自己走，还是你点一下它走一步。 */
@@ -39,10 +39,18 @@ const CUSTOM_HINT: Record<DemoMode, string> = {
   manual: '按你程序的轨迹走，点一下才拨一下，「上一步」可以退回去。',
 };
 
+const CUSTOM_EMPTY = '我的程序还没有轨迹：先在下面把程序编好、跑一遍，再回来点「开始演示」。';
+
 const OFF_HINT =
   '锁交回你手里：点数字盘的上/下半边、上下拖动，或聚焦后按 ↑ ↓，一次手势就是一次拨动。';
 
 const formatRate = (ms: number) => (ms / 1000).toFixed(1);
+
+/** 只接受 0.5 秒的整数倍，再夹到 0.5–5 秒。 */
+function snapRate(seconds: number): number {
+  const snapped = Math.round(seconds / RATE_STEP) * RATE_STEP;
+  return Math.min(RATE_MAX, Math.max(RATE_MIN, snapped));
+}
 
 /**
  * 演示控制台。第一层是总开关「演示模式」：
@@ -71,10 +79,7 @@ export function DemoPanel({
 
   const applyRate = (raw: string, finalize: boolean) => {
     const value = Number.parseFloat(raw);
-    if (Number.isFinite(value)) {
-      const clamped = Math.min(RATE_MAX, Math.max(RATE_MIN, value));
-      demo.setRateMs(Math.round(clamped * 1000));
-    }
+    if (Number.isFinite(value)) demo.setRateMs(Math.round(snapRate(value) * 1000));
     if (finalize) setRateDraft(null);
   };
 
@@ -103,6 +108,10 @@ export function DemoPanel({
       return;
     }
     onStart();
+  };
+
+  const pickSource = (next: DemoSource) => {
+    onSourceChange(next);
   };
 
   const switchMode = (next: DemoMode) => {
@@ -141,12 +150,20 @@ export function DemoPanel({
             {!on
               ? '关 · 自主拨动'
               : source === 'custom'
-                ? '开 · 我的程序驱动'
+                ? customReady
+                  ? '开 · 我的程序驱动'
+                  : '开 · 我的程序（还没有轨迹）'
                 : '开 · 标准程序驱动'}
           </span>
         </div>
         <p className="demo__mode-hint">
-          {!on ? OFF_HINT : source === 'custom' ? CUSTOM_HINT[mode] : HINT[mode]}
+          {!on
+            ? OFF_HINT
+            : source === 'custom'
+              ? customReady
+                ? CUSTOM_HINT[mode]
+                : CUSTOM_EMPTY
+              : HINT[mode]}
         </p>
       </div>
 
@@ -158,7 +175,7 @@ export function DemoPanel({
               type="button"
               className={`seg__btn${source === 'standard' ? ' is-active' : ''}`}
               aria-pressed={source === 'standard'}
-              onClick={() => onSourceChange('standard')}
+              onClick={() => pickSource('standard')}
             >
               标准程序
             </button>
@@ -166,11 +183,12 @@ export function DemoPanel({
               type="button"
               className={`seg__btn${source === 'custom' ? ' is-active' : ''}`}
               aria-pressed={source === 'custom'}
-              disabled={!customReady}
               title={
-                customReady ? '按你自己程序的轨迹演示' : '先在下面的「自定义程序」里编译并跑一遍'
+                customReady
+                  ? '按你自己程序的轨迹演示'
+                  : '展开下面的「自定义程序」，编译并跑一遍就有轨迹了'
               }
-              onClick={() => onSourceChange('custom')}
+              onClick={() => pickSource('custom')}
             >
               我的程序
             </button>
@@ -198,7 +216,12 @@ export function DemoPanel({
 
           {mode === 'auto' ? (
             <>
-              <button type="button" className="btn btn--primary" onClick={onAutoPrimary}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={onAutoPrimary}
+                disabled={source === 'custom' && !customReady}
+              >
                 {autoLabel}
               </button>
 
@@ -210,7 +233,7 @@ export function DemoPanel({
                   inputMode="decimal"
                   min={RATE_MIN}
                   max={RATE_MAX}
-                  step={0.1}
+                  step={RATE_STEP}
                   value={rateText}
                   aria-label="每步间隔（秒）"
                   onChange={(event) => {
